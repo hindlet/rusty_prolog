@@ -1,0 +1,25 @@
+M0
+-----------------
+PutStruct 1 1 f
+SetVar 4 
+PutStruct 1 5 f
+SetVar 6 
+PutStruct 2 2 h
+SetVar 3 
+SetVal 5 
+PutStruct 3 0 p
+SetVal 1 
+SetVal 2 
+SetVal 3 
+-----------------
+GetStruct 3 0 p
+UnifyVar 7 
+UnifyVar 8 
+UnifyVal 3
+GetStruct 1 7 f
+UnifyVal 4
+GetStruct 2 8 h
+UnifyVal 3
+UnifyVar 9 
+GetStruct 1 9 f
+UnifyVal 6

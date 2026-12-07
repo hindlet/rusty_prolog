@@ -1,0 +1,11 @@
+M0
+-----------------
+PutStruct 2 2 h
+SetVar 1 
+SetVar 4 
+PutStruct 1 3 f
+SetVal 4 
+PutStruct 3 0 p
+SetVal 1 
+SetVal 2 
+SetVal 3 

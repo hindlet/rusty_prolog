@@ -1,0 +1,13 @@
+M1
+Arguments 4
+FuncNameMap p 0 h 2 f 3
+-----------------
+PutStruct 2 2 2
+SetVar 1 
+SetVar 4 
+PutStruct 1 3 3
+SetVal 4 
+PutStruct 3 0 0
+SetVal 1 
+SetVal 2 
+SetVal 3 
