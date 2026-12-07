@@ -3,6 +3,7 @@ use std::{fs, panic, println};
 use super::address::Address;
 
 
+/// The M0 Machine implements 
 pub struct M0Machine {
     heap: Vec<M0Cell>,
     registers: Vec<M0Cell>,
@@ -22,7 +23,7 @@ enum M0MachineMode {
 }
 
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum M0Cell {
     None,
     Ref(Address), // index
@@ -70,11 +71,16 @@ impl M0Machine {
 
    pub fn run_file(&mut self, path: String) {
         let file = fs::read_to_string(path).unwrap();
-        let lines: Vec<&str> = file.split("\n").collect();
+        self.run(file);
+        println!("Success!");
+    }
 
+    fn run(&mut self, instructions: String) {
+        let lines: Vec<&str> = instructions.split("\n").collect();
         if lines[0] != "M0" {
             panic!("Incorrect Target Machine in Instructions")
         }
+
 
         for i in 2..lines.len() {
             let line = lines[i];
@@ -105,8 +111,6 @@ impl M0Machine {
                 _ => panic!("Unknown Instruction")
             }
         }
-
-        println!("Success!");
     }
 
     ///////////////// Helper Functions
@@ -274,5 +278,103 @@ impl M0Machine {
             }
         }
         println!("\n\n")
+    }
+}
+
+
+
+
+#[cfg(test)]
+mod test {
+    use crate::m0_machine::{address::Address, machine::{self, M0Cell, M0Machine}};
+
+
+
+    #[test]
+    fn manual_m0_query_test() {
+        // create
+        let mut machine = M0Machine::new(5);
+
+        machine.put_structure('h', 2, 2); // h/2 -> x3, heap
+        machine.set_variable(1); // Z -> x2, heap
+        machine.set_variable(4); // W -> x5, heap
+
+        machine.put_structure('f', 1, 3); // f/1 -> x4, heap
+        machine.set_value(4); // heap <- x5
+        
+        machine.put_structure('p', 3, 0); // p/3 -> x1, heap
+        machine.set_value(1); // heap <- x2
+        machine.set_value(2); // heap <- x3
+        machine.set_value(3); // heap <- x4
+
+    
+        // check
+        assert_eq!(machine.heap, vec![
+            M0Cell::Str(Address::Heap(1)),
+            M0Cell::Functor('h', 2),
+            M0Cell::Ref(Address::Heap(2)),
+            M0Cell::Ref(Address::Heap(3)),
+
+            M0Cell::Str(Address::Heap(5)),
+            M0Cell::Functor('f', 1),
+            M0Cell::Ref(Address::Heap(3)),
+            
+            M0Cell::Str(Address::Heap(8)),
+            M0Cell::Functor('p', 3),
+            M0Cell::Ref(Address::Heap(2)),
+            M0Cell::Str(Address::Heap(1)),
+            M0Cell::Str(Address::Heap(5))
+        ]);
+        assert_eq!(machine.registers, vec![
+            M0Cell::Str(Address::Heap(8)), // x1 - p
+            M0Cell::Ref(Address::Heap(2)), // x2 - Z
+            M0Cell::Str(Address::Heap(1)), // x3 - h
+            M0Cell::Str(Address::Heap(5)), // x4 - f
+            M0Cell::Ref(Address::Heap(3)), // x5 - W
+        ]);
+    }
+
+
+    #[test]
+    fn auto_m0_query_test() {
+        // create
+        let mut machine = M0Machine::new(5);
+        let query = "M0
+        -----------------
+        PutStruct 2 2 h
+        SetVar 1 
+        SetVar 4 
+        PutStruct 1 3 f
+        SetVal 4 
+        PutStruct 3 0 p
+        SetVal 1 
+        SetVal 2 
+        SetVal 3";
+        machine.run(query.replace("    ", ""));
+        
+        // check
+        assert_eq!(machine.heap, vec![
+            M0Cell::Str(Address::Heap(1)),
+            M0Cell::Functor('h', 2),
+            M0Cell::Ref(Address::Heap(2)),
+            M0Cell::Ref(Address::Heap(3)),
+
+            M0Cell::Str(Address::Heap(5)),
+            M0Cell::Functor('f', 1),
+            M0Cell::Ref(Address::Heap(3)),
+            
+            M0Cell::Str(Address::Heap(8)),
+            M0Cell::Functor('p', 3),
+            M0Cell::Ref(Address::Heap(2)),
+            M0Cell::Str(Address::Heap(1)),
+            M0Cell::Str(Address::Heap(5))
+        ]);
+        assert_eq!(machine.registers, vec![
+            M0Cell::Str(Address::Heap(8)), // x1 - p
+            M0Cell::Ref(Address::Heap(2)), // x2 - Z
+            M0Cell::Str(Address::Heap(1)), // x3 - h
+            M0Cell::Str(Address::Heap(5)), // x4 - f
+            M0Cell::Ref(Address::Heap(3)), // x5 - W
+        ]);
     }
 }
