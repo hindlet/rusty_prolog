@@ -1,8 +1,9 @@
 use std::{print, println};
 
-use crate::front_end::{lexer::Lexer, m0_compiler::{test_m0_compilation, M0Parser}};
+use crate::{front_end::lexer::Lexer, m0_compiler::M0Parser};
 
 mod front_end;
+mod m0_compiler;
 
 fn main() {
     // print_lexing("a = b + 1");

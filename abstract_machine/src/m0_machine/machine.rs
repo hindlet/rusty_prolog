@@ -50,6 +50,7 @@ impl M0Cell {
 }
 
 
+/// Standard Funtions
 impl M0Machine {
     pub fn new(register_count: usize) -> Self {
         let mut registers = Vec::new();
@@ -112,8 +113,11 @@ impl M0Machine {
             }
         }
     }
+}
 
-    ///////////////// Helper Functions
+
+/// Helper Functions
+impl M0Machine {
     fn set_register(&mut self, register_index: usize, val: M0Cell) {
         self.registers[register_index] = val;
     }
@@ -153,7 +157,66 @@ impl M0Machine {
         *self.store_mut(a1) = self.store(a2);
     }
 
-    ///////////////// Query Functions
+    fn unify(&mut self, register_index: usize, reg_s: Address) {
+        self.pdl.push(Address::Register(register_index));
+        self.pdl.push(reg_s);
+        let mut fail = false;
+
+        while !(self.pdl.is_empty() || fail) {
+            let ad1 = self.pdl.pop().unwrap();
+            let ad2 = self.pdl.pop().unwrap();
+
+            let d1 = self.deref(ad1);
+            let d2 = self.deref(ad2);
+
+            if d1 != d2 {
+                let c1 = self.store(d1);
+                let c2 = self.store(d2);
+
+                if c1.is_ref() || c2.is_ref() {
+                    self.bind(d1, d2);
+                } else {
+                    let fc1 = self.store(Address::Heap(c1.val()));
+                    let fc2 = self.store(Address::Heap(c2.val()));
+                    match (fc1, fc2) {
+                        (M0Cell::Functor(f1, n1), M0Cell::Functor(f2, n2)) => {
+                            if f1 == f2 && n1 == n2 {
+                                for i in 1..n1 {
+                                    self.pdl.push(Address::Heap(c1.val() + i));
+                                    self.pdl.push(Address::Heap(c2.val() + i));
+                                }
+                            } else {
+                                fail = true
+                            }
+                        }
+                        _ => fail = true
+                    }
+                }
+
+                if fail {
+                    panic!("Failed to unify")
+                }
+            }
+        }
+
+    }  
+
+    /// For Debugging
+    pub fn print_heap(&self) {
+        for (cell_index, item) in self.heap.iter().enumerate() {
+            match item {
+                M0Cell::Str(index) => println!("{:02}|STR {}", cell_index,index),
+                M0Cell::Ref(index) => println!("{:02}|REF {}", cell_index, index),
+                M0Cell::Functor(ident, arg_count) => println!("{:02}|{}/{}", cell_index, ident, arg_count),
+                _ => {}
+            }
+        }
+        println!("\n\n")
+    }
+}
+
+/// Query Functions
+impl M0Machine {
     pub fn put_structure(&mut self, ident: char, argument_count: usize, register_index: usize) {
         self.heap.push(M0Cell::Str(Address::Heap(self.heap_top+1)));
         self.heap.push(M0Cell::Functor(ident, argument_count));
@@ -172,8 +235,10 @@ impl M0Machine {
         self.heap.push(self.registers[register_index]);
         self.heap_top += 1;
     }
+}
 
-    ///////////////// Program Functions
+/// program functions
+impl M0Machine {
     pub fn get_structure(&mut self, ident: char, argument_count: usize, register_index: usize) {
         let addr = self.deref(Address::Register(register_index));
         match self.store(addr) {
@@ -220,64 +285,6 @@ impl M0Machine {
             }
         }
         self.next_subterm_address += 1;
-    }
-
-
-    fn unify(&mut self, register_index: usize, reg_s: Address) {
-        self.pdl.push(Address::Register(register_index));
-        self.pdl.push(reg_s);
-        let mut fail = false;
-
-        while !(self.pdl.is_empty() || fail) {
-            let ad1 = self.pdl.pop().unwrap();
-            let ad2 = self.pdl.pop().unwrap();
-
-            let d1 = self.deref(ad1);
-            let d2 = self.deref(ad2);
-
-            if d1 != d2 {
-                let c1 = self.store(d1);
-                let c2 = self.store(d2);
-
-                if c1.is_ref() || c2.is_ref() {
-                    self.bind(d1, d2);
-                } else {
-                    let fc1 = self.store(Address::Heap(c1.val()));
-                    let fc2 = self.store(Address::Heap(c2.val()));
-                    match (fc1, fc2) {
-                        (M0Cell::Functor(f1, n1), M0Cell::Functor(f2, n2)) => {
-                            if f1 == f2 && n1 == n2 {
-                                for i in 1..n1 {
-                                    self.pdl.push(Address::Heap(c1.val() + i));
-                                    self.pdl.push(Address::Heap(c2.val() + i));
-                                }
-                            } else {
-                                fail = true
-                            }
-                        }
-                        _ => fail = true
-                    }
-                }
-
-                if fail {
-                    panic!("Failed to unify")
-                }
-            }
-        }
-
-    }  
-
-    ///////////////// Debug Functions
-    pub fn print_heap(&self) {
-        for (cell_index, item) in self.heap.iter().enumerate() {
-            match item {
-                M0Cell::Str(index) => println!("{:02}|STR {}", cell_index,index),
-                M0Cell::Ref(index) => println!("{:02}|REF {}", cell_index, index),
-                M0Cell::Functor(ident, arg_count) => println!("{:02}|{}/{}", cell_index, ident, arg_count),
-                _ => {}
-            }
-        }
-        println!("\n\n")
     }
 }
 
@@ -376,5 +383,72 @@ mod test {
             M0Cell::Str(Address::Heap(5)), // x4 - f
             M0Cell::Ref(Address::Heap(3)), // x5 - W
         ]);
+    }
+
+
+
+    #[test]
+    fn auto_m0_program_test() {
+        // create
+        let mut machine = M0Machine::new(10);
+        // Compiled program p(f(X), h(Y, f(A)), Y)
+        let program = "M0
+        -----------------
+        PutStruct 1 1 f
+        SetVar 4 
+        PutStruct 1 5 f
+        SetVar 6 
+        PutStruct 2 2 h
+        SetVar 3 
+        SetVal 5 
+        PutStruct 3 0 p
+        SetVal 1 
+        SetVal 2 
+        SetVal 3 
+        -----------------
+        GetStruct 3 0 p
+        UnifyVar 7 
+        UnifyVar 8 
+        UnifyVal 3
+        GetStruct 1 7 f
+        UnifyVal 4
+        GetStruct 2 8 h
+        UnifyVal 3
+        UnifyVar 9 
+        GetStruct 1 9 f
+        UnifyVal 6";
+        machine.run(program.replace("    ", ""));
+
+        // check
+        assert_eq!(machine.heap, vec![
+            M0Cell::Str(Address::Heap(1)),
+            M0Cell::Functor('f', 1),
+            M0Cell::Ref(Address::Heap(2)),
+
+            M0Cell::Str(Address::Heap(4)),
+            M0Cell::Functor('f', 1),
+            M0Cell::Ref(Address::Heap(5)),
+
+            M0Cell::Str(Address::Heap(7)),
+            M0Cell::Functor('h', 2),
+            M0Cell::Ref(Address::Heap(8)),
+            M0Cell::Str(Address::Heap(4)),
+
+            M0Cell::Str(Address::Heap(11)),
+            M0Cell::Functor('p', 3),
+            M0Cell::Str(Address::Heap(1)),
+            M0Cell::Str(Address::Heap(7)),
+            M0Cell::Ref(Address::Heap(8))
+        ]);
+        assert_eq!(machine.registers, vec![
+            M0Cell::Str(Address::Heap(11)), // x1 - p(x2, x3, x4)
+            M0Cell::Ref(Address::Heap(1)), // x2 - f(x5)
+            M0Cell::Str(Address::Heap(7)), // x3 - h(x4, x6)
+            M0Cell::Str(Address::Heap(8)), // x4 - Y
+            M0Cell::Ref(Address::Heap(2)), // x5 - X
+            M0Cell::Ref(Address::Heap(4)), // x6 - f(x7)
+            M0Cell::Ref(Address::Heap(5)), // x7 - A
+        ]);
+        
     }
 }

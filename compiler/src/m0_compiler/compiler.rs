@@ -5,11 +5,13 @@ use std::collections::HashMap;
 use std::{format, fs, vec};
 
 use crate::front_end::{lexer::Lexer, lexer_tokens::{LexerToken, LexerTokenType}};
+use crate::m0_compiler::M0Parser;
+use crate::m0_compiler::parser::{M0Argument, M0ParseTree};
 
 
 
 
-struct M0Compiler {
+pub struct M0Compiler {
     symbol_table: HashMap<String, (usize, bool)>, // maps identifers onto registers
     curr_register: usize,
     instructions: Vec<M0Instruction>,
@@ -191,138 +193,3 @@ pub fn test_m0_compilation() {
 
 
 
-pub struct M0Parser {
-    tokens: Vec<LexerToken>,
-    token_count: usize
-}
-
-impl M0Parser {
-    pub fn new(src: &str) -> Self {
-        let mut tokens = Lexer::new(src).lex_all(true, true);
-        tokens.reverse(); // this is to avoid using a VecDeque which is honestly probably fine to use but whatever I am tired
-        let token_count = tokens.len() - 1;
-        Self {
-            tokens,
-            token_count
-        }
-    }
-
-    fn next(&mut self) -> Option<LexerToken> {
-        self.token_count -= 1;
-        self.tokens.pop()
-    }
-
-    fn peek(&self, n: usize) -> &LexerToken { // not safe don't care
-        &self.tokens[self.token_count - n]
-    }
-
-    pub fn parse(&mut self) -> M0ParseTree {
-        let is_query = if self.peek(0) == &LexerTokenType::QuestionMark {
-            if self.peek(1) != &LexerTokenType::Minus {
-                panic!("Source Formatted Wrong")
-            }
-            self.next();
-            self.next();
-            true
-        } else {false};
-
-        if self.peek(0) != &LexerTokenType::Identifier {
-            panic!("Source Formatted Wrong")
-        }
-
-        let name = self.next().unwrap().lexemme;
-
-        if self.next().unwrap() != LexerTokenType::LeftBracket {
-            panic!("Source Formatted Wrong")
-        }
-
-
-        // build tree
-        let mut arguments = Vec::new();
-
-        let mut next = self.peek(1);
-
-        while next != &LexerTokenType::Dot { // would indicate end of source
-            match next.token_type {
-                LexerTokenType::Comma => { // variable
-                    let name = self.next().unwrap().lexemme;
-                    self.next();
-                    arguments.push(Box::new(M0Argument::Variable(name)));
-                },
-                LexerTokenType::RightBracket => { // variable at end
-                    let name = self.next().unwrap().lexemme;
-                    arguments.push(Box::new(M0Argument::Variable(name)));
-                },
-                LexerTokenType::LeftBracket => { // function
-                    arguments.push(Box::new(self.parse_function()));
-                    if self.peek(0) == &LexerTokenType::Comma {self.next();}
-                },
-                _ => panic!("Source Formatted Wrong")
-            }
-
-            next = self.peek(1)
-        }
-
-        // return
-        M0ParseTree {
-            is_query,
-            name,
-            arguments
-        }
-    }
-
-    fn parse_function(&mut self) -> M0Argument {
-        let name = self.next().unwrap().lexemme;
-        self.next(); // remove open braket
-
-        let mut arguments = Vec::new();
-        let mut next = self.peek(0);
-        let mut symbol: Vec<char> = name.chars().collect();
-        symbol.push('(');
-        
-
-        while next != &LexerTokenType::RightBracket { // would indicate end of function
-            let next_one = self.peek(1);
-            match next_one.token_type {
-                LexerTokenType::Comma => { // variable
-                    let name = self.next().unwrap().lexemme;
-                    self.next();
-
-                    symbol.append(&mut name.chars().collect());
-                    symbol.push(',');
-
-                    arguments.push(Box::new(M0Argument::Variable(name)));
-                },
-                LexerTokenType::LeftBracket => { // function
-                    arguments.push(Box::new(self.parse_function()));
-                },
-                LexerTokenType::RightBracket => { // variable at end of arguments
-                    let name = self.next().unwrap().lexemme;
-
-                    symbol.append(&mut name.chars().collect());
-                    symbol.push(')');
-
-                    arguments.push(Box::new(M0Argument::Variable(name)));
-                },
-                _ => panic!("Function argument formatted wrong")
-            }
-            next = self.peek(0)
-        }
-        self.next();
-        M0Argument::Function(name, arguments, symbol.into_iter().collect())
-    }
-}
-
-// language def
-#[derive(Debug)]
-pub struct M0ParseTree {
-    name: String,
-    is_query: bool,
-    arguments: Vec<Box<M0Argument>>
-}
-
-#[derive(Debug, Clone)]
-enum M0Argument {
-    Variable(String),
-    Function(String, Vec<Box<M0Argument>>, String)
-}
