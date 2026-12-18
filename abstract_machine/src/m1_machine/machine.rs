@@ -188,7 +188,7 @@ impl M1Machine {
     fn store(&self, addr: Address) -> M1Cell {
         match addr.addr_type {
             M1AddressType::Register => {
-                self.registers[addr.val + self.argument_count]
+                self.registers[addr.val]
             },
             M1AddressType::Argument => {
                 self.registers[addr.val]
@@ -202,7 +202,7 @@ impl M1Machine {
     fn store_mut(&mut self, addr: Address) -> &mut M1Cell {
         match addr.addr_type {
             M1AddressType::Register => {
-                &mut self.registers[addr.val + self.argument_count]
+                &mut self.registers[addr.val]
             },
             M1AddressType::Argument => {
                 &mut self.registers[addr.val]
@@ -447,7 +447,7 @@ mod test {
     #[test]
     fn m1_test_m0_query() {
         let mut machine = M1Machine::new();
-        // p(Z, h(Z, W), f(W))
+        // ?-p(Z, h(Z, W), f(W))
         let query = "M1
         Registers 5
         Arguments 3
@@ -463,6 +463,38 @@ mod test {
         SetVal a3
         ";
         machine.load(&query.replace("    ", ""));
+        machine.run();
+    }
+
+    #[test]
+    fn m1_test_m0_program() {
+        let mut machine = M1Machine::new();
+        // p(Z, h(Z, W), f(W))
+        let program = "M1
+        Registers 5
+        Arguments 3
+        -----------------
+        PutStruct h/2,a1
+        SetVar a2
+        SetVar x5
+        PutStruct f/1,a3
+        SetVal x5
+        PutStruct p/3,x4
+        SetVal a2
+        SetVal a1
+        SetVal a3
+
+        GetStruct p/3,x4,
+        UnifyVar a2
+        UnifyVal a1
+        UnifyVar a3
+        GetStruct h/2,a1
+        UnifyVal a3
+        UnifyVal x5
+        GetStruct f/1,a3
+        UnifyVal x5
+        ";
+        machine.load(&program.replace("    ", ""));
         machine.run();
     }
 }

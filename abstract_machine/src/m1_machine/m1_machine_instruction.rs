@@ -3,10 +3,8 @@ use std::{collections::HashMap, str::FromStr};
 use crate::m1_machine::{address::{M1Address, M1AddressType}, function_sig::FunctionSig};
 
 /// for readability and clarity
-type Address = M1Address;
 type RegisterAddress = M1Address;
 type ArgumentAddress = M1Address;
-type HeapAddress = M1Address;
 
 
 #[derive(PartialEq, Clone, Debug)]
