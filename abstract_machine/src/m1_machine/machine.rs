@@ -87,35 +87,35 @@ impl M1Machine {
         // need to process function name map
 
 
-        for i in 4..lines.len() {
-            let line = lines[i];
-            if line.is_empty() {
-                continue;
-            }
-            let sections: Vec<&str> = line.split(" ").collect();
-            match sections[0] {
-                "PutStruct" => {
-                    self.put_structure(FunctionSig{id: sections[3].parse().unwrap(), arg_count: sections[2].parse().unwrap()}, address!(Register, sections[1].parse().unwrap()));
-                },
-                "SetVal" => {
-                    self.set_value(address!(Register, sections[1].parse().unwrap()));
-                },
-                "SetVar" => {
-                    self.set_variable(address!(Register, sections[1].parse().unwrap()));
-                },
-                "GetStruct" => {
-                    self.get_structure(FunctionSig{id: sections[3].parse().unwrap(), arg_count: sections[2].parse().unwrap()}, address!(Register, sections[1].parse().unwrap()));
-                },
-                "UnifyVar" => {
-                    self.unify_variable(address!(Register, sections[1].parse().unwrap()));
-                },
-                "UnifyVal" => {
-                    self.unify_value(address!(Register, sections[1].parse().unwrap()));
-                },
-                "-----------------" => {self.print_heap();}, // read break
-                _ => panic!("Unknown Instruction")
-            }
-        }
+        // for i in 4..lines.len() {
+        //     let line = lines[i];
+        //     if line.is_empty() {
+        //         continue;
+        //     }
+        //     let sections: Vec<&str> = line.split(" ").collect();
+        //     match sections[0] {
+        //         "PutStruct" => {
+        //             self.put_structure(FunctionSig{id: sections[3].parse().unwrap(), arg_count: sections[2].parse().unwrap()}, address!(Register, sections[1].parse().unwrap()));
+        //         },
+        //         "SetVal" => {
+        //             self.set_value(address!(Register, sections[1].parse().unwrap()));
+        //         },
+        //         "SetVar" => {
+        //             self.set_variable(address!(Register, sections[1].parse().unwrap()));
+        //         },
+        //         "GetStruct" => {
+        //             self.get_structure(FunctionSig{id: sections[3].parse().unwrap(), arg_count: sections[2].parse().unwrap()}, address!(Register, sections[1].parse().unwrap()));
+        //         },
+        //         "UnifyVar" => {
+        //             self.unify_variable(address!(Register, sections[1].parse().unwrap()));
+        //         },
+        //         "UnifyVal" => {
+        //             self.unify_value(address!(Register, sections[1].parse().unwrap()));
+        //         },
+        //         "-----------------" => {self.print_heap();}, // read break
+        //         _ => panic!("Unknown Instruction")
+        //     }
+        // }
     }
 
     // pub fn run_file(&mut self, path: String) {

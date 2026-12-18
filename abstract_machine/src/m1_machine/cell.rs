@@ -1,6 +1,6 @@
 use std::panic;
 
-use crate::m1_machine::{address::M1Address, function_sig::FunctionSig};
+use crate::m1_machine::{address::M1Address};
 
 
 
@@ -9,7 +9,7 @@ pub enum M1Cell {
     None,
     Ref(M1Address),
     Str(M1Address),
-    Function(FunctionSig)
+    Function(usize)
 }
 
 impl M1Cell {
@@ -39,11 +39,11 @@ impl M1Cell {
         }
     }
 
-    /// returns the funciton signature of this cell, and panics if it does not have one
-    pub fn sig(&self) -> FunctionSig {
-        match self {
-            M1Cell::Function(sig) => *sig,
-            _ => panic!("Attempt to get signature from non-signature cell")
-        }
-    }
+    // /// returns the funciton signature of this cell, and panics if it does not have one
+    // pub fn sig(&self) -> FunctionSig {
+    //     match self {
+    //         M1Cell::Function(sig) => *sig,
+    //         _ => panic!("Attempt to get signature from non-signature cell")
+    //     }
+    // }
 }

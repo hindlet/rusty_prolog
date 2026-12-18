@@ -1,7 +1,6 @@
-use std::str::FromStr;
+use std::{collections::HashMap, str::FromStr};
 
 use crate::m1_machine::{address::{M1Address, M1AddressType}, function_sig::FunctionSig};
-
 
 /// for readability and clarity
 type Address = M1Address;
@@ -31,62 +30,85 @@ enum M1MachineInstruction {
 }
 
 impl M1MachineInstruction {
-    pub fn text_to_instructions(text: Vec<&str>) -> Vec<M1MachineInstruction>{
+    pub fn text_to_instructions(text: Vec<&str>) -> Vec<M1MachineInstruction> {
         let mut instructions = Vec::new();
+        let mut function_sig_map: HashMap<String, usize> = HashMap::new();
 
-        for line in text {
+        for (i, line) in text.iter().enumerate() {
             let instruction_line = line
                 .trim()
                 .replace("\t", "");
 
             let instruction: Vec<&str> = instruction_line.trim().split(" ").collect();
+            let args = if instruction.len() == 2 {
+                instruction[1].split(",").collect()
+            } else {vec![]};
 
             let instruction = match instruction[0] {
-                // "PutStruct" | "GetStruct" => {
-                //     let args: Vec<&str> = instruction[1].split(",").collect();
-
-                // },
-                "SetVar" | "SetVal" | "UnifyVar" | "UnifyVal" => {
-                    let address = RegisterAddress::from_str(instruction[1]).unwrap();
-                    if address.addr_type != M1AddressType::Register {
-                        panic!("Incorrect Address type in instruction {}", instruction_line);
+                "PutStruct" => {
+                    let parts: Vec<&str> = args[0].split("/").collect();
+                    if parts.len() != 2 {
+                        panic!("PutStruct requires a function signature: \"<name>/<arg_count>\"");
                     }
-
-                    match instruction[0] {
-                        "SetVar" => M1MachineInstruction::SetVar(address),
-                        "SetVal" => M1MachineInstruction::SetVal(address),
-                        "UnifyVar" => M1MachineInstruction::UnifyVar(address),
-                        "UnifyVal" => M1MachineInstruction::UnifyVal(address),
-                        _ => panic!("This is literally impossible")
-                    }
+                    let instruction_index = if let Some(index) = function_sig_map.get(parts[0]) {
+                        *index
+                    } else {
+                        function_sig_map.insert(parts[0].to_string(), i);
+                        i
+                    };
+                    M1MachineInstruction::PutStruct(
+                        FunctionSig {
+                            instruction_index,
+                            arg_count: usize::from_str(parts[1]).expect("PutStruct requires a function signature: \"<name>/<arg_count>\"")
+                        },
+                        Self::get_address_from_str(args[1], M1AddressType::Register).expect("PutStruct requires a register address: \"X<index>\""),
+                    )
                 },
+                "GetStruct" => {
+                    let parts: Vec<&str> = args[0].split("/").collect();
+                    if parts.len() != 2 {
+                        panic!("GetStruct requires a function signature: \"<name>/<arg_count>\"");
+                    }
+                    let instruction_index = if let Some(index) = function_sig_map.get(parts[0]) {
+                        *index
+                    } else {
+                        function_sig_map.insert(parts[0].to_string(), i);
+                        i
+                    };
+                    M1MachineInstruction::GetStruct(
+                        FunctionSig {
+                            instruction_index,
+                            arg_count: usize::from_str(parts[1]).expect("GetStruct requires a function signature: \"<name>/<arg_count>\"")
+                        },
+                        Self::get_address_from_str(args[1], M1AddressType::Register).expect("GetStruct requires a register address: \"X<index>\""),
+                    )
+                },
+               
+
+                "SetVar" => M1MachineInstruction::SetVar(Self::get_address_from_str(args[0], M1AddressType::Register).expect("SetVar requires a register address: \"X<index>\"")),
+                "SetVal" => M1MachineInstruction::SetVal(Self::get_address_from_str(args[0], M1AddressType::Register).expect("SetVal requires a register address: \"X<index>\"")),
+                "UnifyVar" => M1MachineInstruction::UnifyVar(Self::get_address_from_str(args[0], M1AddressType::Register).expect("UnifyVar requires a register address: \"X<index>\"")),
+                "UnifyVal" => M1MachineInstruction::UnifyVal(Self::get_address_from_str(args[0], M1AddressType::Register).expect("UnifyVal requires a register address: \"X<index>\"")),
 
                 "Call" => M1MachineInstruction::Call,
                 "Proceed" => M1MachineInstruction::Proceed,
 
-                "PutVar" | "PutVal" | "GetVar" | "GetVal" => {
-                    let args: Vec<&str> = instruction[1].split(",").collect();
-                    if args.len() != 2 {panic!("Incorrect argument count for instruction {}", instruction_line)}
-
-                    let reg_address = RegisterAddress::from_str(args[0]).unwrap();
-                    if reg_address.addr_type != M1AddressType::Register {
-                        panic!("Incorrect Address type in instruction {}", instruction_line);
-                    }
-                    let arg_address = ArgumentAddress::from_str(args[1]).unwrap();
-                    if arg_address.addr_type != M1AddressType::Argument {
-                        panic!("Incorrect Address type in instruction {}", instruction_line);
-                    }
-
-                    match instruction[0] {
-                        "PutVar" => M1MachineInstruction::PutVar(reg_address, arg_address),
-                        "PutVal" => M1MachineInstruction::PutVal(reg_address, arg_address),
-                        "GetVar" => M1MachineInstruction::GetVar(reg_address, arg_address),
-                        "GetVal" => M1MachineInstruction::GetVal(reg_address, arg_address),
-                        _ => panic!("This is literally impossible")
-                    }
-                },
-
-
+                "PutVar" => M1MachineInstruction::PutVar(
+                    Self::get_address_from_str(args[0], M1AddressType::Register).expect("PutVar requires a register address: \"X<index>\""),
+                    Self::get_address_from_str(args[1], M1AddressType::Argument).expect("PutVar requires an argument address: \"A<index>\"")
+                ),
+                "PutVal" => M1MachineInstruction::PutVal(
+                    Self::get_address_from_str(args[0], M1AddressType::Register).expect("PutVal requires a register address: \"X<index>\""),
+                    Self::get_address_from_str(args[1], M1AddressType::Argument).expect("PutVal requires an argument address: \"A<index>\"")
+                ),
+                "GetVar" => M1MachineInstruction::GetVar(
+                    Self::get_address_from_str(args[0], M1AddressType::Register).expect("GetVar requires a register address: \"X<index>\""),
+                    Self::get_address_from_str(args[1], M1AddressType::Argument).expect("GetVar requires an argument address: \"A<index>\"")
+                ),
+                "GetVal" => M1MachineInstruction::GetVal(
+                    Self::get_address_from_str(args[0], M1AddressType::Register).expect("GetVal requires a register address: \"X<index>\""),
+                    Self::get_address_from_str(args[1], M1AddressType::Argument).expect("GetVal requires an argument address: \"A<index>\"")
+                ),
                 _ => panic!("Unrecognised Instruction {}", instruction[0])
             };
             instructions.push(instruction);
@@ -95,12 +117,23 @@ impl M1MachineInstruction {
         
         instructions
     }
+
+    fn get_address_from_str(string: &str, required_type: M1AddressType) -> Result<M1Address, ()>{
+        let address = RegisterAddress::from_str(string).unwrap();
+        if address.addr_type != required_type{
+            // panic!("Incorrect Address type in instruction {}", instruction_line);
+            return Err(());
+        }
+        Ok(address)
+    }
 }
 
 
 #[cfg(test)]
 mod test {
-    use crate::{address, m1_machine::{address::{M1Address, M1AddressType}, function_sig::FunctionSig, m1_machine_instruction::M1MachineInstruction}};
+    use std::collections::HashMap;
+
+use crate::{address, m1_machine::{address::{M1Address, M1AddressType}, function_sig::FunctionSig, m1_machine_instruction::M1MachineInstruction}};
 
 
 
@@ -121,16 +154,36 @@ mod test {
             ("PutVar X1,A1", M1MachineInstruction::PutVar(address!(Register, 1), address!(Argument, 1))),
             ("PutVal X1,A1", M1MachineInstruction::PutVal(address!(Register, 1), address!(Argument, 1))),
             ("GetVar X1,A1", M1MachineInstruction::GetVar(address!(Register, 1), address!(Argument, 1))),
-            ("GetVal X1,A1", M1MachineInstruction::GetVal(address!(Register, 1), address!(Argument, 1)))
+            ("GetVal X1,A1", M1MachineInstruction::GetVal(address!(Register, 1), address!(Argument, 1))),
+
+            ("PutStruct f/2,X1", M1MachineInstruction::PutStruct(FunctionSig { instruction_index: 0, arg_count: 2}, address!(Register, 1))),
+            ("GetStruct f/2,X1", M1MachineInstruction::GetStruct(FunctionSig { instruction_index: 0, arg_count: 2}, address!(Register, 1)))
         ];
+
 
         for (instruction_str, exp_result) in instructions {
             assert_eq!(M1MachineInstruction::text_to_instructions(vec![instruction_str])[0], exp_result)
         }
     }
 
-    // #[test]
-    // fn test_series_of_instructions() {
-    //     let instru
-    // }
+    #[test]
+    fn test_series_of_instructions() {
+        let instructions = "SetVar X1
+        SetVal X2
+        PutStruct Gaming/2,X3
+        Call
+        Proceed
+        GetStruct Beans/3,X4";
+        assert_eq!(
+            M1MachineInstruction::text_to_instructions(instructions.split("\n").collect()),
+            vec![
+                M1MachineInstruction::SetVar(address!(Register, 1)),
+                M1MachineInstruction::SetVal(address!(Register, 2)),
+                M1MachineInstruction::PutStruct(FunctionSig { instruction_index: 2, arg_count: 2}, address!(Register, 3)),
+                M1MachineInstruction::Call,
+                M1MachineInstruction::Proceed,
+                M1MachineInstruction::GetStruct(FunctionSig { instruction_index: 5, arg_count: 3}, address!(Register, 4))
+            ]
+        )
+    }
 }
