@@ -1,11 +1,11 @@
 use std::{fs, panic};
 
 use crate::address;
+use crate::heap::Heap;
 
 use super::function_sig::FunctionSig;
 use super::address::*;
 use super::cell::M1Cell;
-use super::heap::Heap;
 
 
 type Address = M1Address; // easier to read
@@ -30,7 +30,6 @@ enum M1MachineMode {
 
 
 
-
 impl M1Machine {
     pub fn new() -> Self {
         Self {
@@ -42,14 +41,28 @@ impl M1Machine {
         }
     }
 
+    //// The layout of the file should be as follows:
+    /// ```
+    /// M1
+    /// Registers <Register Count>
+    /// Arguments <Argument Count>
+    /// 
+    /// ```
     pub fn run_file(&mut self, path: String) {
         let file = fs::read_to_string(path).unwrap();
-        let lines: Vec<&str> = file.split("\n").collect();
+        self.run(file);
+        println!("Success!");
+    }
+
+    
+    fn run(&mut self, code: String) {
+        let lines: Vec<&str> = code.split("\n").collect();
 
         if lines[0] != "M1" {
             panic!("Incorrect target machine in instructions")
         }
 
+        // get argument count line
         let arg_count: usize = {
             let arg_line_sections: Vec<&str> = lines[1].split(" ").collect();
             if arg_line_sections[0] != "Arguments" {
@@ -103,11 +116,23 @@ impl M1Machine {
                 _ => panic!("Unknown Instruction")
             }
         }
-
-        println!("Success!");
     }
 
-    ///////////////// helper functions
+    // pub fn run_file(&mut self, path: String) {
+        
+
+    //     println!("Success!");
+    // }
+
+    ///////////////// debug
+    fn print_heap(&self) {
+
+    }
+
+}
+
+// helper funtions
+impl M1Machine {
     fn register(&self, addr: Address) -> M1Cell {
         match addr.addr_type {
             M1AddressType::Register => {
@@ -199,10 +224,11 @@ impl M1Machine {
     fn bind(&mut self, target: Address, value: Address) {
         *self.store_mut(target) = M1Cell::Ref(value)
     }
+}
 
 
-    ///////////////// old instructions
-    
+// L0/M0 functions
+impl M1Machine {
     /// Code from the WAM book:
     /// 
     ///```
@@ -212,9 +238,9 @@ impl M1Machine {
     /// H <- H+2;
     /// ```
     fn put_structure(&mut self, sig: FunctionSig, register_id: Address) {
-        let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
-        self.heap.add(M1Cell::Function(sig));
-        *self.register_mut(register_id) = self.heap[h];
+        // let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
+        // self.heap.add(M1Cell::Function(sig));
+        // *self.register_mut(register_id) = self.heap[h];
     }
 
     /// Code from the WAM book:
@@ -225,8 +251,8 @@ impl M1Machine {
     /// H <- H + 1;
     /// ```
     fn set_variable(&mut self, register_id: Address) {
-        let h = self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
-        *self.register_mut(register_id) = self.heap[h];
+        // let h = self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
+        // *self.register_mut(register_id) = self.heap[h];
     }
 
     /// Code from the WAM book:
@@ -236,7 +262,7 @@ impl M1Machine {
     /// H <- H + 1;
     /// ```
     fn set_value(&mut self, register_id: Address) {
-        self.heap.add(self.register(register_id));
+        // self.heap.add(self.register(register_id));
     }
 
     /// Code from the WAM book:
@@ -259,30 +285,30 @@ impl M1Machine {
     /// endcase;
     /// ```
     fn get_structure(&mut self, sig: FunctionSig, register_id: Address) {
-        let addr = self.deref(register_id);
+        // let addr = self.deref(register_id);
 
-        match self.store(addr) {
-            M1Cell::Ref(_) => {
-                let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
-                self.heap.add(M1Cell::Function(sig));
-                self.bind(addr, address!(Heap, h));
-                self.mode = M1MachineMode::Write;
-            },
-            M1Cell::Str(a) => {
-                match self.heap(a) {
-                    M1Cell::Function(sub_sig) => {
-                        if sig == sub_sig {
-                            self.next_subterm_address = a + 1;
-                            self.mode = M1MachineMode::Read;
-                        } else {
-                            panic!("Failed to get structure")
-                        }
-                    },
-                    _ => panic!("Failed to get structure")
-                }
-            },
-            _ => panic!("Failed to get structure")
-        }
+        // match self.store(addr) {
+        //     M1Cell::Ref(_) => {
+        //         let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
+        //         self.heap.add(M1Cell::Function(sig));
+        //         self.bind(addr, address!(Heap, h));
+        //         self.mode = M1MachineMode::Write;
+        //     },
+        //     M1Cell::Str(a) => {
+        //         match self.heap(a) {
+        //             M1Cell::Function(sub_sig) => {
+        //                 if sig == sub_sig {
+        //                     self.next_subterm_address = a + 1;
+        //                     self.mode = M1MachineMode::Read;
+        //                 } else {
+        //                     panic!("Failed to get structure")
+        //                 }
+        //             },
+        //             _ => panic!("Failed to get structure")
+        //         }
+        //     },
+        //     _ => panic!("Failed to get structure")
+        // }
     }
 
     /// Code from the WAM book:
@@ -297,16 +323,16 @@ impl M1Machine {
     /// S <- S + 1;
     /// ```
     fn unify_variable(&mut self, register_id: Address) {
-        match self.mode {
-            M1MachineMode::Read => {
-                *self.register_mut(register_id) = self.heap(self.next_subterm_address);
-            },
-            M1MachineMode::Write => {
-                let h= self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
-                *self.register_mut(register_id) = self.heap[h];
-            }
-        }
-        self.next_subterm_address += 1;
+        // match self.mode {
+        //     M1MachineMode::Read => {
+        //         *self.register_mut(register_id) = self.heap(self.next_subterm_address);
+        //     },
+        //     M1MachineMode::Write => {
+        //         let h= self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
+        //         *self.register_mut(register_id) = self.heap[h];
+        //     }
+        // }
+        // self.next_subterm_address += 1;
     }
 
     /// Code from the WAM book:
@@ -320,67 +346,68 @@ impl M1Machine {
     /// S <- S + 1;
     /// ```
     fn unify_value(&mut self, register_id: Address) {
-        match self.mode {
-            M1MachineMode::Read => {
-                self.unify(register_id, self.next_subterm_address);
-            },
-            M1MachineMode::Write => {
-                self.heap.add(self.register(register_id));
-            }
-        }
-        self.next_subterm_address += 1;
+        // match self.mode {
+        //     M1MachineMode::Read => {
+        //         self.unify(register_id, self.next_subterm_address);
+        //     },
+        //     M1MachineMode::Write => {
+        //         self.heap.add(self.register(register_id));
+        //     }
+        // }
+        // self.next_subterm_address += 1;
     }
 
     /// No code here I am scared
     ///
     /// I consider this function black magic and do not understand how it works yet
     fn unify(&mut self, a1: Address, a2: Address) {
-        let mut pdl = Vec::new();
-        let mut fail = false;
+        // let mut pdl = Vec::new();
+        // let mut fail = false;
 
-        pdl.push(a1);
-        pdl.push(a2);
+        // pdl.push(a1);
+        // pdl.push(a2);
         
-        while !(pdl.is_empty() || fail) {
-            let d1 = self.deref(pdl.pop().unwrap());
-            let d2 = self.deref(pdl.pop().unwrap());
+        // while !(pdl.is_empty() || fail) {
+        //     let d1 = self.deref(pdl.pop().unwrap());
+        //     let d2 = self.deref(pdl.pop().unwrap());
 
-            if d1 != d2 {
-                let c1 = self.store(d1);
-                let c2 = self.store(d2);
+        //     if d1 != d2 {
+        //         let c1 = self.store(d1);
+        //         let c2 = self.store(d2);
 
-                if c1.is_ref() || c2.is_ref() { // unify the bindings if they're both a reference cell
-                    self.bind(d1, d2);
-                } else {
-                    // if we aren't binding the variables, we continue to decend to find out which variables we need to bind
+        //         if c1.is_ref() || c2.is_ref() { // unify the bindings if they're both a reference cell
+        //             self.bind(d1, d2);
+        //         } else {
+        //             // if we aren't binding the variables, we continue to decend to find out which variables we need to bind
 
 
-                    // this is fine since we know neither cell is a ref and they aren't functors since deref only returns REF or STR cell addresses (I think)
-                    let v1 = c1.addr();
-                    let v2 = c2.addr();
+        //             // this is fine since we know neither cell is a ref and they aren't functors since deref only returns REF or STR cell addresses (I think)
+        //             let v1 = c1.addr();
+        //             let v2 = c2.addr();
 
-                    let f1 = self.store(v1).sig();
-                    let f2 = self.store(v2).sig();
-                    if f1 == f2 {
-                        for i in 1..f1.arg_count {
-                            pdl.push(v1 + i);
-                            pdl.push(v2 + i);
-                        }
-                    } else {
-                        fail = true
-                    }
-                }
-            }
-        }
+        //             let f1 = self.store(v1).sig();
+        //             let f2 = self.store(v2).sig();
+        //             if f1 == f2 {
+        //                 for i in 1..f1.arg_count {
+        //                     pdl.push(v1 + i);
+        //                     pdl.push(v2 + i);
+        //                 }
+        //             } else {
+        //                 fail = true
+        //             }
+        //         }
+        //     }
+        // }
 
-        if fail {
-            panic!("Failed to unify")
-        }
+        // if fail {
+        //     panic!("Failed to unify")
+        // }
     }
+}
 
 
-    ///////////////// new instructions
-    
+// new functions
+impl M1Machine {
     fn call(&mut self) {
 
     }
@@ -404,11 +431,29 @@ impl M1Machine {
     fn get_value(&mut self, register_id: Address, argument_reg_id: Address) {
 
     }
+}
+
+#[cfg(test)]
+mod test {
+    use crate::m1_machine::machine::M1Machine;
 
 
-    ///////////////// debug
-    fn print_heap(&self) {
-
+    #[test]
+    fn m1_test_m0_query() {
+        // let mut machine = M1Machine::new();
+        // let query = "M1
+        // Arguments 4
+        // FuncNameMap p 0 h 2 f 3
+        // -----------------
+        // PutStruct 2 2 2
+        // SetVar 1 
+        // SetVar 4 
+        // PutStruct 1 3 3
+        // SetVal 4 
+        // PutStruct 3 0 0
+        // SetVal 1 
+        // SetVal 2 
+        // SetVal 3";
+        // machine.r
     }
-
 }
