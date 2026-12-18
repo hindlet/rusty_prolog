@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::collections::btree_map::Keys;
 use std::{fs, panic};
 
 use crate::address;
@@ -18,6 +20,7 @@ pub struct M1Machine {
     argument_count: usize,
 
     instructions: Vec<M1MachineInstruction>,
+    func_sig_map: HashMap<String, usize>,
 
     next_subterm_address: Address,
 
@@ -29,10 +32,10 @@ enum M1MachineMode {
     Write
 }
 
+struct M1MachineError(&'static str);
 
 
-
-
+// primary functions
 impl M1Machine {
     pub fn new() -> Self {
         Self {
@@ -40,6 +43,7 @@ impl M1Machine {
             registers: Vec::new(),
             argument_count: 0,
             instructions: Vec::new(),
+            func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
             mode: M1MachineMode::Read
         }
@@ -104,28 +108,31 @@ impl M1Machine {
         
 
         // need to process function name map
-        let (instructions, _) = M1MachineInstruction::text_to_instructions(lines);
+        let (instructions, func_sig_map) = M1MachineInstruction::text_to_instructions(lines);
         self.instructions = instructions;
+        self.func_sig_map = func_sig_map;
     }
 
-    fn run(&mut self) {
+    fn run(&mut self) -> Result<(), M1MachineError>{
         let mut curr_instruction = 0;
         let terminate = self.instructions.len();
 
         while curr_instruction < terminate {
             // println!("Running instruction {:?}", self.instructions[curr_instruction]);
-            match self.instructions[curr_instruction] {
-                M1MachineInstruction::PutStruct(sig, reg) => self.put_structure(sig, reg),
-                M1MachineInstruction::SetVar(reg) => self.set_variable(reg),
-                M1MachineInstruction::SetVal(reg) => self.set_value(reg),
-                M1MachineInstruction::GetStruct(sig, reg) => self.get_structure(sig, reg),
-                M1MachineInstruction::UnifyVar(reg) => self.unify_value(reg),
-                M1MachineInstruction::UnifyVal(reg) => self.unify_variable(reg),
+            match &self.instructions[curr_instruction] {
+                M1MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
+                M1MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
+                M1MachineInstruction::SetVal(reg) => self.set_value(*reg)?,
+                M1MachineInstruction::GetStruct(sig, reg) => self.get_structure(*sig, *reg)?,
+                M1MachineInstruction::UnifyVar(reg) => self.unify_value(*reg)?,
+                M1MachineInstruction::UnifyVal(reg) => self.unify_variable(*reg)?,
+                M1MachineInstruction::Call(func_sig) => curr_instruction = self.call(&func_sig.clone())?,
 
-                _ => panic!("Unknown instruction {:?}", self.instructions[curr_instruction])
+                _ => return Err(M1MachineError("Encountered unknown instruction"))
             }
             curr_instruction += 1;
         }
+        Ok(())
     }
 
     
@@ -139,96 +146,117 @@ impl M1Machine {
 
 // helper funtions
 impl M1Machine {
-    fn register(&self, addr: Address) -> M1Cell {
+    fn register(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                assert!(addr.val >= self.argument_count); // safety ig??
-                self.registers[addr.val]
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
+                }
+                Ok(self.registers[addr.val])
             },
             M1AddressType::Argument => {
-                assert!(addr.val < self.argument_count); // safety ig??
-                self.registers[addr.val]
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
+                }
+                Ok(self.registers[addr.val])
             },
-            _ => panic!("Attempted to access register without register address")
+            _ => Err(M1MachineError("Attempted to get register without register or argument address"))
         }
     }
 
-    fn register_mut(&mut self, addr: Address) -> &mut M1Cell {
+    fn register_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                assert!(addr.val >= self.argument_count); // safety ig??
-                &mut self.registers[addr.val]
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
+                }
+                Ok(&mut self.registers[addr.val])
             },
             M1AddressType::Argument => {
-                assert!(addr.val < self.argument_count); // safety ig??
-                &mut self.registers[addr.val]
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
+                }
+                Ok(&mut self.registers[addr.val])
             },
-            _ => panic!("Attempted to access register without register address")
+            _ => Err(M1MachineError("Attempted to get register without register or argument address"))
         }
     }
     
-    fn heap(&self, addr: Address) -> M1Cell {
+    fn heap(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Heap => {
-                self.heap[addr.val]
+                Ok(self.heap[addr.val])
             },
-            _ => panic!("Attempted to access heap without heap address")
+            _ => Err(M1MachineError("Attempted to get heap cell without heap address"))
         }
     }
 
-    fn heap_mut(&mut self, addr: Address) -> &mut M1Cell {
+    fn heap_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Heap => {
-                &mut self.heap[addr.val]
+                Ok(&mut self.heap[addr.val])
             },
-            _ => panic!("Attempted to access heap without heap address")
+            _ => Err(M1MachineError("Attempted to get heap cell without heap address"))
         }
     }
 
-    fn store(&self, addr: Address) -> M1Cell {
-        match addr.addr_type {
-            M1AddressType::Register => {
-                self.registers[addr.val]
-            },
-            M1AddressType::Argument => {
-                self.registers[addr.val]
-            },
-            M1AddressType::Heap => {
-                self.heap[addr.val]
-            },
-        }
-    }
-
-    fn store_mut(&mut self, addr: Address) -> &mut M1Cell {
+    fn store(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                &mut self.registers[addr.val]
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
+                }
+                Ok(self.registers[addr.val])
             },
             M1AddressType::Argument => {
-                &mut self.registers[addr.val]
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
+                }
+                Ok(self.registers[addr.val])
             },
             M1AddressType::Heap => {
-                &mut self.heap[addr.val]
+                Ok(self.heap[addr.val])
             },
         }
     }
 
-    fn deref(&self, a: Address) -> Address {
-        match self.store(a) {
+    fn store_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
+        match addr.addr_type {
+            M1AddressType::Register => {
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
+                }
+                Ok(&mut self.registers[addr.val])
+            },
+            M1AddressType::Argument => {
+                if addr.val >= self.argument_count {
+                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
+                }
+                Ok(&mut self.registers[addr.val])
+            },
+            M1AddressType::Heap => {
+                Ok(&mut self.heap[addr.val])
+            },
+        }
+    }
+
+    fn deref(&self, a: Address) -> Result<Address, M1MachineError> {
+        match self.store(a)? {
             M1Cell::Ref(val) => {
                 if val != a {
                     self.deref(val)
                 } else {
-                    a
+                    Ok(a)
                 }
             },
-            _ => a
+            _ => Ok(a)
         }
     }
 
     /// STORE[target] <- <REF, value>
-    fn bind(&mut self, target: Address, value: Address) {
-        *self.store_mut(target) = M1Cell::Ref(value)
+    fn bind(&mut self, target: Address, value: Address) -> Result<(), M1MachineError> {
+        *self.store_mut(target)? = M1Cell::Ref(value);
+        Ok(())
     }
 }
 
@@ -243,10 +271,11 @@ impl M1Machine {
     /// register <- HEAP[H];
     /// H <- H+2;
     /// ```
-    fn put_structure(&mut self, sig: FunctionSig, register_id: Address) {
+    fn put_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), M1MachineError> {
         let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
         self.heap.add(M1Cell::Function(sig));
-        *self.register_mut(register_id) = self.heap[h];
+        *self.register_mut(register_id)? = self.heap[h];
+        Ok(())
     }
 
     /// Code from the WAM book:
@@ -256,9 +285,10 @@ impl M1Machine {
     /// register <- HEAP[H];
     /// H <- H + 1;
     /// ```
-    fn set_variable(&mut self, register_id: Address) {
+    fn set_variable(&mut self, register_id: Address) -> Result<(), M1MachineError> {
         let h = self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
-        *self.register_mut(register_id) = self.heap[h];
+        *self.register_mut(register_id)? = self.heap[h];
+        Ok(())
     }
 
     /// Code from the WAM book:
@@ -267,8 +297,9 @@ impl M1Machine {
     /// HEAP[H] <- register;
     /// H <- H + 1;
     /// ```
-    fn set_value(&mut self, register_id: Address) {
-        self.heap.add(self.register(register_id));
+    fn set_value(&mut self, register_id: Address) -> Result<(), M1MachineError> {
+        self.heap.add(self.register(register_id)?);
+        Ok(())
     }
 
     /// Code from the WAM book:
@@ -290,10 +321,10 @@ impl M1Machine {
     ///                 else fail <- true
     /// endcase;
     /// ```
-    fn get_structure(&mut self, sig: FunctionSig, register_id: Address) {
-        let addr = self.deref(register_id);
+    fn get_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), M1MachineError> {
+        let addr = self.deref(register_id)?;
 
-        match self.store(addr) {
+        match self.store(addr)? {
             M1Cell::Ref(_) => {
                 let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
                 self.heap.add(M1Cell::Function(sig));
@@ -301,20 +332,21 @@ impl M1Machine {
                 self.mode = M1MachineMode::Write;
             },
             M1Cell::Str(a) => {
-                match self.heap(a) {
+                match self.heap(a)? {
                     M1Cell::Function(sub_sig) => {
                         if sig == sub_sig {
                             self.next_subterm_address = a + 1;
                             self.mode = M1MachineMode::Read;
                         } else {
-                            panic!("Failed to get structure")
+                            return Err(M1MachineError("Failed to get structure"));
                         }
                     },
-                    _ => panic!("Failed to get structure")
+                    _ => return Err(M1MachineError("Failed to get structure"))
                 }
             },
-            _ => panic!("Failed to get structure")
+            _ => return Err(M1MachineError("Failed to get structure"))
         }
+        Ok(())
     }
 
     /// Code from the WAM book:
@@ -328,17 +360,18 @@ impl M1Machine {
     /// endcase;
     /// S <- S + 1;
     /// ```
-    fn unify_variable(&mut self, register_id: Address) {
+    fn unify_variable(&mut self, register_id: Address) -> Result<(), M1MachineError> {
         match self.mode {
             M1MachineMode::Read => {
-                *self.register_mut(register_id) = self.heap(self.next_subterm_address);
+                *self.register_mut(register_id)? = self.heap(self.next_subterm_address)?;
             },
             M1MachineMode::Write => {
                 let h= self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
-                *self.register_mut(register_id) = self.heap[h];
+                *self.register_mut(register_id)? = self.heap[h];
             }
         }
         self.next_subterm_address += 1;
+        Ok(())
     }
 
     /// Code from the WAM book:
@@ -351,22 +384,23 @@ impl M1Machine {
     /// endcase;
     /// S <- S + 1;
     /// ```
-    fn unify_value(&mut self, register_id: Address) {
+    fn unify_value(&mut self, register_id: Address) -> Result<(), M1MachineError> {
         match self.mode {
             M1MachineMode::Read => {
                 self.unify(register_id, self.next_subterm_address);
             },
             M1MachineMode::Write => {
-                self.heap.add(self.register(register_id));
+                self.heap.add(self.register(register_id)?);
             }
         }
         self.next_subterm_address += 1;
+        Ok(())
     }
 
     /// No code here I am scared
     ///
     /// I consider this function black magic and do not understand how it works yet
-    fn unify(&mut self, a1: Address, a2: Address) {
+    fn unify(&mut self, a1: Address, a2: Address) -> Result<(), M1MachineError> {
         let mut pdl = Vec::new();
         let mut fail = false;
 
@@ -374,15 +408,15 @@ impl M1Machine {
         pdl.push(a2);
         
         while !(pdl.is_empty() || fail) {
-            let d1 = self.deref(pdl.pop().unwrap());
-            let d2 = self.deref(pdl.pop().unwrap());
+            let d1 = self.deref(pdl.pop().unwrap())?;
+            let d2 = self.deref(pdl.pop().unwrap())?;
 
             if d1 != d2 {
-                let c1 = self.store(d1);
-                let c2 = self.store(d2);
+                let c1 = self.store(d1)?;
+                let c2 = self.store(d2)?;
 
                 if c1.is_ref() || c2.is_ref() { // unify the bindings if they're both a reference cell
-                    self.bind(d1, d2);
+                    self.bind(d1, d2)?;
                 } else {
                     // if we aren't binding the variables, we continue to decend to find out which variables we need to bind
 
@@ -391,8 +425,8 @@ impl M1Machine {
                     let v1 = c1.addr();
                     let v2 = c2.addr();
 
-                    let f1 = self.store(v1).sig();
-                    let f2 = self.store(v2).sig();
+                    let f1 = self.store(v1)?.sig();
+                    let f2 = self.store(v2)?.sig();
                     if f1 == f2 {
                         for i in 1..f1.arg_count {
                             pdl.push(v1 + i);
@@ -406,16 +440,23 @@ impl M1Machine {
         }
 
         if fail {
-            panic!("Failed to unify")
+            return Err(M1MachineError("Failed to unify"));
         }
+        Ok(())
     }
 }
 
 
 // new functions
 impl M1Machine {
-    fn call(&mut self) {
-
+    fn call(&mut self, function_sig: &str) -> Result<usize, M1MachineError> {
+        if let Some(index) = self.func_sig_map.get(function_sig) {
+            if *index < self.instructions.len() {
+                return Ok(*index);
+            }
+            return Err(M1MachineError("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
+        }
+        Err(M1MachineError("Tried to call function that doesn't exist"))
     }
 
     fn proceed(&mut self) {
