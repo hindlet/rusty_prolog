@@ -1,13 +1,13 @@
 M1
+Registers 4
 Arguments 4
-FuncNameMap p 0 h 2 f 3
 -----------------
-PutStruct 2 2 2
-SetVar 1 
-SetVar 4 
-PutStruct 1 3 3
-SetVal 4 
-PutStruct 3 0 0
-SetVal 1 
-SetVal 2 
-SetVal 3 
+PutStruct h/2,x3
+SetVar x2
+SetVar x5
+PutStruct f/1,x4
+SetVal x5
+PutStruct p/3,x1
+SetVal x2
+SetVal x3
+SetVal x4
