@@ -16,6 +16,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bytecode"
+version = "0.1.0"
+
+[[package]]
 name = "compiler"
 version = "0.1.0"
 dependencies = [
