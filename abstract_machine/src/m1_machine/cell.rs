@@ -4,7 +4,7 @@ use crate::m1_machine::{address::M1Address, function_sig::FunctionSig};
 
 
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum M1Cell {
     None,
     Ref(M1Address),

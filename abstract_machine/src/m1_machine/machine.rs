@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::collections::btree_map::Keys;
 use std::{fs, panic};
 
 use crate::address;
@@ -17,12 +16,13 @@ type Address = M1Address; // easier to read
 pub struct M1Machine {
     heap: Heap<M1Cell>,
     registers: Vec<M1Cell>,
-    argument_count: usize,
+    register_count: usize,
 
     instructions: Vec<M1MachineInstruction>,
     func_sig_map: HashMap<String, usize>,
 
     next_subterm_address: Address,
+    next_instruction: usize, // P - the register in which we store the next instruction to execute
 
     mode: M1MachineMode
 }
@@ -32,8 +32,14 @@ enum M1MachineMode {
     Write
 }
 
-#[derive(Debug)]
-struct M1MachineError(&'static str);
+#[derive(Debug, PartialEq)]
+struct M1MachineError(String);
+
+impl M1MachineError {
+    pub fn new<T: ToString>(message: T) -> Self {
+        M1MachineError(message.to_string())
+    }
+}
 
 
 // primary functions
@@ -42,10 +48,11 @@ impl M1Machine {
         Self {
             heap: Heap::new(),
             registers: Vec::new(),
-            argument_count: 0,
+            register_count: 0,
             instructions: Vec::new(),
             func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
+            next_instruction: 0,
             mode: M1MachineMode::Read
         }
     }
@@ -82,22 +89,7 @@ impl M1Machine {
             arg_line_sections[1].parse().unwrap()
         };
 
-        // get argument count line
-        let arg_count: usize = {
-            let arg_line_sections: Vec<&str> = lines.remove(0).split(" ").collect();
-            if arg_line_sections[0] != "Arguments" {
-                panic!("Missing arguments count line")
-            }
-            arg_line_sections[1].parse().unwrap()
-        };
-        self.argument_count = arg_count;
-
-        
-
-        if register_count < arg_count {
-            panic!("Cannot have more arguments than registers")
-        }
-
+        self.register_count = register_count;
         for _ in 0..register_count {
             self.registers.push(M1Cell::None);
         }
@@ -115,23 +107,26 @@ impl M1Machine {
     }
 
     fn run(&mut self) -> Result<(), M1MachineError>{
-        let mut curr_instruction = 0;
         let terminate = self.instructions.len();
 
-        while curr_instruction < terminate {
+        while self.next_instruction < terminate {
             // println!("Running instruction {:?}", self.instructions[curr_instruction]);
-            match &self.instructions[curr_instruction] {
+            match &self.instructions[self.next_instruction] {
                 M1MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
                 M1MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
                 M1MachineInstruction::SetVal(reg) => self.set_value(*reg)?,
                 M1MachineInstruction::GetStruct(sig, reg) => self.get_structure(*sig, *reg)?,
                 M1MachineInstruction::UnifyVar(reg) => self.unify_value(*reg)?,
                 M1MachineInstruction::UnifyVal(reg) => self.unify_variable(*reg)?,
-                M1MachineInstruction::Call(func_sig) => curr_instruction = self.call(&func_sig.clone())?,
+                M1MachineInstruction::Call(func_sig) => self.next_instruction = self.call(&func_sig.clone())?,
+                M1MachineInstruction::PutVar(reg, arg) => self.put_variable(*reg, *arg)?,
+                M1MachineInstruction::PutVal(reg, arg) => self.put_value(*reg, *arg)?,
+                M1MachineInstruction::GetVar(reg, arg) => self.get_variable(*reg, *arg)?,
+                M1MachineInstruction::GetVal(reg, arg) => self.get_value(*reg, *arg)?,
 
-                _ => return Err(M1MachineError("Encountered unknown instruction"))
+                _ => return Err(M1MachineError::new(format!("Encountered unknown instruction {:?}", self.instructions[self.next_instruction])))
             }
-            curr_instruction += 1;
+            self.next_instruction += 1;
         }
         Ok(())
     }
@@ -150,36 +145,30 @@ impl M1Machine {
     fn register(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val < self.argument_count {
-                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
+                if addr.val > self.register_count {
+                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(self.registers[addr.val])
             },
-            M1AddressType::Argument => {
-                if addr.val >= self.argument_count {
-                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
-                }
-                Ok(self.registers[addr.val])
-            },
-            _ => Err(M1MachineError("Attempted to get register without register or argument address"))
+            // M1AddressType::Argument => {
+            //     if addr.val >= self.argument_count {
+            //         return Err(M1MachineError::new("Attempted to get argument cell outside of argument limits"));
+            //     }
+            //     Ok(self.registers[addr.val])
+            // },
+            _ => Err(M1MachineError::new("Attempted to get register without register or argument address"))
         }
     }
 
     fn register_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val < self.argument_count {
-                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
+                if addr.val > self.register_count {
+                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(&mut self.registers[addr.val])
             },
-            M1AddressType::Argument => {
-                if addr.val >= self.argument_count {
-                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
-                }
-                Ok(&mut self.registers[addr.val])
-            },
-            _ => Err(M1MachineError("Attempted to get register without register or argument address"))
+            _ => Err(M1MachineError::new("Attempted to get register without register or argument address"))
         }
     }
     
@@ -188,7 +177,7 @@ impl M1Machine {
             M1AddressType::Heap => {
                 Ok(self.heap[addr.val])
             },
-            _ => Err(M1MachineError("Attempted to get heap cell without heap address"))
+            _ => Err(M1MachineError::new("Attempted to get heap cell without heap address"))
         }
     }
 
@@ -197,21 +186,15 @@ impl M1Machine {
             M1AddressType::Heap => {
                 Ok(&mut self.heap[addr.val])
             },
-            _ => Err(M1MachineError("Attempted to get heap cell without heap address"))
+            _ => Err(M1MachineError::new("Attempted to get heap cell without heap address"))
         }
     }
 
     fn store(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val < self.argument_count {
-                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
-                }
-                Ok(self.registers[addr.val])
-            },
-            M1AddressType::Argument => {
-                if addr.val >= self.argument_count {
-                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
+                if addr.val > self.register_count {
+                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(self.registers[addr.val])
             },
@@ -224,14 +207,8 @@ impl M1Machine {
     fn store_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val < self.argument_count {
-                    return Err(M1MachineError("Attempted to get register cell within argument cells"));
-                }
-                Ok(&mut self.registers[addr.val])
-            },
-            M1AddressType::Argument => {
-                if addr.val >= self.argument_count {
-                    return Err(M1MachineError("Attempted to get argument cell outside of argument limits"));
+                if addr.val > self.register_count {
+                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(&mut self.registers[addr.val])
             },
@@ -339,13 +316,13 @@ impl M1Machine {
                             self.next_subterm_address = a + 1;
                             self.mode = M1MachineMode::Read;
                         } else {
-                            return Err(M1MachineError("Failed to get structure"));
+                            return Err(M1MachineError::new("Failed to get structure"));
                         }
                     },
-                    _ => return Err(M1MachineError("Failed to get structure"))
+                    _ => return Err(M1MachineError::new("Failed to get structure"))
                 }
             },
-            _ => return Err(M1MachineError("Failed to get structure"))
+            _ => return Err(M1MachineError::new("Failed to get structure"))
         }
         Ok(())
     }
@@ -441,7 +418,7 @@ impl M1Machine {
         }
 
         if fail {
-            return Err(M1MachineError("Failed to unify"));
+            return Err(M1MachineError::new("Failed to unify"));
         }
         Ok(())
     }
@@ -455,35 +432,64 @@ impl M1Machine {
             if *index < self.instructions.len() {
                 return Ok(*index);
             }
-            return Err(M1MachineError("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
+            return Err(M1MachineError::new("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
         }
-        Err(M1MachineError("Tried to call function that doesn't exist"))
+        Err(M1MachineError::new(format!("Tried to call a function that doesn't exist: {}", function_sig)))
     }
 
     fn proceed(&mut self) {
-
+        // does nothing :)
     }
 
-    fn put_variable(&mut self, register_id: Address, argument_reg_id: Address) {
-
+    /// Code from the WAM book:
+    /// 
+    ///```
+    /// HEAP[H] <- <REF, H>;
+    /// Xn <- HEAP[H];
+    /// Ai <- HEAP[H];
+    /// H <- H+1;
+    /// ```
+    fn put_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+        let cell = M1Cell::Ref(address!(Heap, self.heap.top()));
+        self.heap.add(cell);
+        *self.register_mut(register_id)? = cell;
+        *self.register_mut(argument_reg_id)? = cell;
+        Ok(())
     }
 
-    fn put_value(&mut self, register_id: Address, argument_reg_id: Address) {
-
+    /// Code from the WAM book:
+    /// 
+    ///```
+    /// Ai <- Xn
+    /// ```
+    fn put_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+        *self.register_mut(argument_reg_id)? = self.register(register_id)?;
+        Ok(())
     }
 
-    fn get_variable(&mut self, register_id: Address, argument_reg_id: Address) {
-
+    /// Code from the WAM book:
+    /// 
+    ///```
+    /// Xn <- Ai
+    /// ```
+    fn get_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+        *self.register_mut(register_id)? = self.register(argument_reg_id)?;
+        Ok(())
     }
 
-    fn get_value(&mut self, register_id: Address, argument_reg_id: Address) {
-
+    /// Code from the WAM book:
+    /// 
+    ///```
+    /// unify(Xn, Ai)
+    /// ```
+    fn get_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+        self.unify(register_id, argument_reg_id)
     }
 }
 
 #[cfg(test)]
 mod test {
-    use crate::m1_machine::machine::M1Machine;
+    use crate::m1_machine::machine::{M1Machine, M1MachineError};
 
 
     #[test]
@@ -492,7 +498,6 @@ mod test {
         // ?-p(Z, h(Z, W), f(W))
         let query = "M1
         Registers 5
-        Arguments 3
         -----------------
         PutStruct h/2,a1
         SetVar a2
@@ -514,7 +519,6 @@ mod test {
         // p(Z, h(Z, W), f(W))
         let program = "M1
         Registers 5
-        Arguments 3
         -----------------
         PutStruct h/2,a1
         SetVar a2
@@ -526,7 +530,7 @@ mod test {
         SetVal a1
         SetVal a3
 
-        GetStruct p/3,x4,
+        GetStruct p/3,x4
         UnifyVar a2
         UnifyVal a1
         UnifyVar a3
@@ -538,5 +542,61 @@ mod test {
         ";
         machine.load(&program.replace("    ", ""));
         machine.run().unwrap();
+    }
+
+
+    #[test]
+    fn test_l1_query_runs() {
+        let mut machine = M1Machine::new();
+        let query = "M1
+        Registers 5
+        -----------------
+        PutVar x4,a1
+        PutStruct h/2,a2
+        SetVal x4
+        SetVar x5
+        PutStruct f/1,A3
+        SetVal x5
+        Call p/3
+        ";
+        machine.load(&query.replace("    ", ""));
+        assert_eq!(machine.run(), Err(M1MachineError::new("Tried to call a function that doesn't exist: p/3"))); // this is supposed to fail, or more acturatelly will fail
+    }
+
+    #[test]
+    fn test_l1_query_equals_l0_query() {
+        let mut machine_one = M1Machine::new();
+        let l0_query = "M1
+        Registers 5
+        -----------------
+        PutStruct h/2,x3
+        SetVar x2
+        SetVar x5
+        PutStruct f/1,x4
+        SetVal x5
+        PutStruct p/3,x1
+        SetVal x2
+        SetVal x3
+        SetVal x4
+        ";
+        machine_one.load(&l0_query.replace("    ", ""));
+        machine_one.run().unwrap(); // should be no errors
+
+        let mut machine_two = M1Machine::new();
+        let l1_query = "M1
+        Registers 5
+        -----------------
+        PutVar x4,a1
+        PutStruct h/2,a2
+        SetVal x4
+        SetVar x5
+        PutStruct f/1,A3
+        SetVal x5
+        Call p/3
+        ";
+        machine_two.load(&l1_query.replace("    ", ""));
+        _ = machine_two.run(); // will error, see test_l1_query_runs()
+
+        assert_eq!(machine_one.heap, machine_two.heap)
     }
 }

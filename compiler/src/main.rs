@@ -4,6 +4,11 @@ use crate::{front_end::lexer::Lexer, m0_compiler::M0Parser};
 
 mod front_end;
 mod m0_compiler;
+mod m1_compiler;
+
+fn string_to_char(x: String) -> char {
+    x.chars().next().expect("string is empty")
+}
 
 fn main() {
     // print_lexing("a = b + 1");

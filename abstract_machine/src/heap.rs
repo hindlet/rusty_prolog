@@ -1,14 +1,17 @@
 use std::ops::{Index, IndexMut};
 
+// trait aliases are experimental :(
+// trait HeapContentsType = Copy + PartialEq;
 
 
-pub struct Heap<T: Copy> {
+#[derive(PartialEq, Debug)]
+pub struct Heap<T: Copy + PartialEq> {
     contents: Vec<T>,
     top: usize
 }
 
 
-impl<T: Copy> Heap<T> {
+impl<T: Copy + PartialEq> Heap<T> {
     pub fn new() -> Self {
         Heap {
             contents: Vec::new(),
@@ -30,14 +33,14 @@ impl<T: Copy> Heap<T> {
     }
 }
 
-impl<T: Copy> Index<usize> for Heap<T> {
+impl<T: Copy + PartialEq> Index<usize> for Heap<T> {
     type Output = T;
     fn index(&self, index: usize) -> &Self::Output {
         &self.contents[index]
     }
 }
 
-impl<T: Copy> IndexMut<usize> for Heap<T> {
+impl<T: Copy + PartialEq> IndexMut<usize> for Heap<T> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         &mut self.contents[index]
     }

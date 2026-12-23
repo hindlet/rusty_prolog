@@ -1,9 +1,6 @@
-use crate::front_end::{lexer::Lexer, lexer_tokens::{LexerToken, LexerTokenType}};
+use crate::{front_end::{lexer::Lexer, lexer_tokens::{LexerToken, LexerTokenType}}, string_to_char};
 
 
-fn string_to_char(x: String) -> char {
-    x.chars().next().expect("string is empty")
-}
 
 pub struct M0Parser {
     tokens: Vec<LexerToken>,
