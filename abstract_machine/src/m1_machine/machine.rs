@@ -32,6 +32,7 @@ enum M1MachineMode {
     Write
 }
 
+#[derive(Debug)]
 struct M1MachineError(&'static str);
 
 
@@ -149,7 +150,7 @@ impl M1Machine {
     fn register(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val >= self.argument_count {
+                if addr.val < self.argument_count {
                     return Err(M1MachineError("Attempted to get register cell within argument cells"));
                 }
                 Ok(self.registers[addr.val])
@@ -167,7 +168,7 @@ impl M1Machine {
     fn register_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val >= self.argument_count {
+                if addr.val < self.argument_count {
                     return Err(M1MachineError("Attempted to get register cell within argument cells"));
                 }
                 Ok(&mut self.registers[addr.val])
@@ -203,7 +204,7 @@ impl M1Machine {
     fn store(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val >= self.argument_count {
+                if addr.val < self.argument_count {
                     return Err(M1MachineError("Attempted to get register cell within argument cells"));
                 }
                 Ok(self.registers[addr.val])
@@ -223,7 +224,7 @@ impl M1Machine {
     fn store_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
         match addr.addr_type {
             M1AddressType::Register => {
-                if addr.val >= self.argument_count {
+                if addr.val < self.argument_count {
                     return Err(M1MachineError("Attempted to get register cell within argument cells"));
                 }
                 Ok(&mut self.registers[addr.val])
@@ -504,7 +505,7 @@ mod test {
         SetVal a3
         ";
         machine.load(&query.replace("    ", ""));
-        machine.run();
+        machine.run().unwrap();
     }
 
     #[test]
@@ -536,6 +537,6 @@ mod test {
         UnifyVal x5
         ";
         machine.load(&program.replace("    ", ""));
-        machine.run();
+        machine.run().unwrap();
     }
 }
