@@ -26,6 +26,9 @@ pub enum MachineInstruction {
     GetVar(RegisterAddress, ArgumentAddress),
     GetVal(RegisterAddress, ArgumentAddress),
 
+    Allocate(usize),
+    Deallocate,
+
     None
 }
 
@@ -59,8 +62,13 @@ impl MachineInstruction {
                 continue;
             }
 
+            if instruction_line.starts_with('-') { // whole line comment
+                continue;
+            }
+            let instruction_line_removed_comments: Vec<&str> = instruction_line.split("-").collect();
+
             let instruction = {
-                let parts: Vec<&str> = instruction_line.split(" : ").collect();
+                let parts: Vec<&str> = instruction_line_removed_comments[0].split(":").collect();
                 if parts.len() == 2 {
                     function_sig_map.insert(parts[0].to_string(), i);
                     parts[1]
@@ -87,7 +95,7 @@ impl MachineInstruction {
                             sig_index: get_index(&mut function_sigs, parts[0]),
                             arg_count: usize::from_str(parts[1]).expect("PutStruct requires a function signature: \"<name>/<arg_count>\"")
                         },
-                        Self::get_address_from_str(args[1], reg_or_arg).expect("PutStruct requires a register or argument address: \"X<index>\" or \"A<index>\""),
+                        Self::get_address_from_str(args[1], reg_or_arg),
                     )
                 },
                 "GetStruct" => {
@@ -101,35 +109,37 @@ impl MachineInstruction {
                             sig_index: get_index(&mut function_sigs, parts[0]),
                             arg_count: usize::from_str(parts[1]).expect("GetStruct requires a function signature: \"<name>/<arg_count>\"")
                         },
-                        Self::get_address_from_str(args[1], reg_or_arg).expect("GetStruct requires a register or argument address: \"X<index>\" or \"A<index>\""),
+                        Self::get_address_from_str(args[1], reg_or_arg),
                     )
                 },
                
 
-                "SetVar" => MachineInstruction::SetVar(Self::get_address_from_str(args[0], reg_or_arg).expect("SetVar requires a register or argument address: \"X<index>\" or \"A<index>\"")),
-                "SetVal" => MachineInstruction::SetVal(Self::get_address_from_str(args[0], reg_or_arg).expect("SetVal requires a register or argument address: \"X<index>\" or \"A<index>\"")),
-                "UnifyVar" => MachineInstruction::UnifyVar(Self::get_address_from_str(args[0], reg_or_arg).expect("UnifyVar requires a register or argument address: \"X<index>\" or \"A<index>\"")),
-                "UnifyVal" => MachineInstruction::UnifyVal(Self::get_address_from_str(args[0], reg_or_arg).expect("UnifyVal requires a register or argument address: \"X<index>\" or \"A<index>\"")),
+                "SetVar" => MachineInstruction::SetVar(Self::get_address_from_str(args[0], reg_or_arg)),
+                "SetVal" => MachineInstruction::SetVal(Self::get_address_from_str(args[0], reg_or_arg)),
+                "UnifyVar" => MachineInstruction::UnifyVar(Self::get_address_from_str(args[0], reg_or_arg)),
+                "UnifyVal" => MachineInstruction::UnifyVal(Self::get_address_from_str(args[0], reg_or_arg)),
 
                 "Call" => MachineInstruction::Call(args[0].to_string()),
                 "Proceed" => MachineInstruction::Proceed,
 
                 "PutVar" => MachineInstruction::PutVar(
-                    Self::get_address_from_str(args[0], reg).expect("PutVar requires a register address: \"X<index>\""),
-                    Self::get_address_from_str(args[1], arg).expect("PutVar requires an argument address: \"A<index>\"")
+                    Self::get_address_from_str(args[0], reg),
+                    Self::get_address_from_str(args[1], arg)
                 ),
                 "PutVal" => MachineInstruction::PutVal(
-                    Self::get_address_from_str(args[0], reg).expect("PutVal requires a register address: \"X<index>\""),
-                    Self::get_address_from_str(args[1], arg).expect("PutVal requires an argument address: \"A<index>\"")
+                    Self::get_address_from_str(args[0], reg),
+                    Self::get_address_from_str(args[1], arg)
                 ),
                 "GetVar" => MachineInstruction::GetVar(
-                    Self::get_address_from_str(args[0], reg).expect("GetVar requires a register address: \"X<index>\""),
-                    Self::get_address_from_str(args[1], arg).expect("GetVar requires an argument address: \"A<index>\"")
+                    Self::get_address_from_str(args[0], reg),
+                    Self::get_address_from_str(args[1], arg)
                 ),
                 "GetVal" => MachineInstruction::GetVal(
-                    Self::get_address_from_str(args[0], reg).expect("GetVal requires a register address: \"X<index>\""),
-                    Self::get_address_from_str(args[1], arg).expect("GetVal requires an argument address: \"A<index>\"")
+                    Self::get_address_from_str(args[0], reg),
+                    Self::get_address_from_str(args[1], arg)
                 ),
+                "Allocate" => MachineInstruction::Allocate(args[0].parse().expect("Allocate requires a positive whole number")),
+                "Deallocate" => MachineInstruction::Deallocate,
                 _ => panic!("Unrecognised Instruction {}", instruction[0])
             };
             instructions.push(instruction);
@@ -139,18 +149,19 @@ impl MachineInstruction {
         (instructions, function_sigs,  function_sig_map)
     }
 
-    fn get_address_from_str(string: &str, required_type: (AddressType, Option<bool>)) -> Result<Address, String>{
+    fn get_address_from_str(string: &str, required_type: (AddressType, Option<bool>)) -> Address {
         let (address, is_arg) = RegisterAddress::from_str(string).unwrap();
-        if address.addr_type == required_type.0 {
-            if let Some(check) = required_type.1 {
-                if check == is_arg {
-                    return Ok(address);
-                }
-            } else {
-                return Ok(address);
-            }
-        }
-        return Err(format!("Found type {:?}", (address.addr_type, is_arg)));
+        address
+        // if address.addr_type == required_type.0 {
+        //     if let Some(check) = required_type.1 {
+        //         if check == is_arg {
+        //             return Ok(address);
+        //         }
+        //     } else {
+        //         return Ok(address);
+        //     }
+        // }
+        // return Err(format!("Found type {:?}", (address.addr_type, is_arg)));
     }
 }
 
