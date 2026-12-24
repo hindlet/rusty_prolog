@@ -1,19 +1,20 @@
 use std::collections::HashMap;
 use std::{fs, panic};
 
+use crate::address::{Address, AddressType};
 use crate::address;
+use crate::cell::Cell;
+use crate::function_sig::FunctionSig;
 use crate::heap::Heap;
-use crate::machine::machine_instruction::MachineInstruction;
-
-use super::function_sig::FunctionSig;
-use super::address::*;
-use super::cell::Cell;
+use crate::machine_instruction::MachineInstruction;
+use crate::stack::Stack;
 
 
 
 pub struct Machine {
     heap: Heap<Cell>,
     registers: Vec<Cell>,
+
     register_count: usize,
 
     instructions: Vec<MachineInstruction>,
@@ -23,6 +24,8 @@ pub struct Machine {
     next_subterm_address: Address,
     next_instruction: usize, // P - the register in which we store the next instruction to execute
     return_instruction: usize, // CP - the register in which we store the instruction to return to after we call a fact
+
+    stack: Stack,
 
     mode: MachineMode
 }
@@ -54,6 +57,7 @@ impl Machine {
             func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
             next_instruction: 0,
+            stack: Stack::new(),
             return_instruction: 0,
             mode: MachineMode::Read
         }
@@ -564,7 +568,7 @@ impl Machine {
 
 #[cfg(test)]
 mod chpt_2_tests {
-use crate::{address, heap::Heap, machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}}};
+use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}};
 
     #[test]
     ///Exercise 2.1 Verify that the effect of executing the sequence of instructions shown
@@ -801,7 +805,7 @@ use crate::{address, heap::Heap, machine::{address::{Address, AddressType}, cell
 
 #[cfg(test)]
 mod test {
-use crate::{address, heap::Heap, machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}}};
+use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}};
 
 
     #[test]
