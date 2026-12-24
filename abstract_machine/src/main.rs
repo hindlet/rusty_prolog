@@ -1,4 +1,4 @@
-mod m1_machine;
+mod machine;
 mod heap;
 
 fn main() {

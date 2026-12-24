@@ -86,7 +86,7 @@ impl AddAssign<usize> for Address {
 
 #[cfg(test)]
 mod test {
-    use crate::m1_machine::address::{Address, AddressType};
+    use crate::machine::address::{Address, AddressType};
 
 
     #[test]

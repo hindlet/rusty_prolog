@@ -1,6 +1,6 @@
 use std::{collections::HashMap, str::FromStr};
 
-use crate::m1_machine::{address::{Address, AddressType::{self, Register}}, function_sig::FunctionSig};
+use crate::machine::{address::{Address, AddressType::{self, Register}}, function_sig::FunctionSig};
 
 /// for readability and clarity
 type RegisterAddress = Address;
@@ -157,7 +157,7 @@ impl MachineInstruction {
 
 #[cfg(test)]
 mod test {
-use crate::{address, m1_machine::{address::{Address, AddressType}, function_sig::FunctionSig, machine_instruction::MachineInstruction}};
+use crate::{address, machine::{address::{Address, AddressType}, function_sig::FunctionSig, machine_instruction::MachineInstruction}};
 
 
 

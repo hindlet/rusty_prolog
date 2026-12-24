@@ -3,7 +3,7 @@ use std::{fs, panic};
 
 use crate::address;
 use crate::heap::Heap;
-use crate::m1_machine::machine_instruction::MachineInstruction;
+use crate::machine::machine_instruction::MachineInstruction;
 
 use super::function_sig::FunctionSig;
 use super::address::*;
@@ -11,7 +11,7 @@ use super::cell::Cell;
 
 
 
-pub struct M1Machine {
+pub struct Machine {
     heap: Heap<Cell>,
     registers: Vec<Cell>,
     register_count: usize,
@@ -42,7 +42,7 @@ impl MachineError {
 
 
 // primary functions
-impl M1Machine {
+impl Machine {
     pub fn new() -> Self {
         Self {
             heap: Heap::new(),
@@ -176,7 +176,7 @@ impl M1Machine {
 }
 
 // helper funtions
-impl M1Machine {
+impl Machine {
     fn register(&self, addr: Address) -> Result<Cell, MachineError> {
         match addr.addr_type {
             AddressType::Register => {
@@ -299,7 +299,7 @@ impl M1Machine {
 
 
 // L0/M0 functions
-impl M1Machine {
+impl Machine {
     /// Code from the WAM book:
     /// 
     ///```
@@ -491,7 +491,7 @@ impl M1Machine {
 
 
 // L1/M1 functions
-impl M1Machine {
+impl Machine {
     fn call(&mut self, function_sig: &str) -> Result<usize, MachineError> {
         if let Some(index) = self.func_sig_map.get(function_sig) {
             if *index < self.instructions.len() {
@@ -555,14 +555,14 @@ impl M1Machine {
 
 #[cfg(test)]
 mod chpt_2_tests {
-use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{M1Machine, MachineError}}};
+use crate::{address, heap::Heap, machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}}};
 
     #[test]
     ///Exercise 2.1 Verify that the effect of executing the sequence of instructions shown
     /// in Figure 2.3 (starting with H v ) does indeed yield a correct heap representation
     /// for the term p(Z, h(Z, W), f(W)) —the one shown earlier as Figure 2.1, in fact.
     fn test_heap_rep() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         let program = "M1
         Registers 20
         -----------------
@@ -605,7 +605,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
     /// Trace the effects of executing unify(a1,a2), verifying that it terminates with the eventual dereferenced
     /// bindings from Ax and Ay corresponding to X=b and Y=g(b,a).
     fn test_unification() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         let init = "M1
         Registers 20
         -----------------
@@ -665,7 +665,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
     /// and p(f(X), h(Y, f(a)), y). That is, the (dereferenced) bindings corresponding to
     /// W = f(a), X = f(a), Y = f(f(a)), Z = f(f(a)).
     fn test_program_unification() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         let program = "M1
         Registers 20
         -----------------
@@ -708,7 +708,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
     #[test]
     #[ignore = "I am genuinely bamboozeled, I swear the book is wrong here but I can't prove it without checking with David"]
     fn test_m1_m0_same_heap_rep() {
-        let mut machine_one = M1Machine::new();
+        let mut machine_one = Machine::new();
         let l0_query = "M1
         Registers 5
         -----------------
@@ -725,7 +725,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
         machine_one.load(&l0_query.replace("    ", ""));
         machine_one.run().unwrap(); // should be no errors
 
-        let mut machine_two = M1Machine::new();
+        let mut machine_two = Machine::new();
         // we must define p/3
         let l1_query = "M1
         Registers 5
@@ -747,7 +747,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
     #[test]
     #[ignore = "Once more I think the book is wrong, I think it is overwritting where W should be with Y"]
     fn test_m1_unification() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         let init = "M1
         Registers 8
         -----------------
@@ -792,12 +792,12 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
 
 #[cfg(test)]
 mod test {
-use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{M1Machine, MachineError}}};
+use crate::{address, heap::Heap, machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}}};
 
 
     #[test]
     fn m1_test_m0_query() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         // ?-p(Z, h(Z, W), f(W))
         let query = "M1
         Registers 5
@@ -845,7 +845,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
 
     #[test]
     fn m1_test_m0_program() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         // p(Z, h(Z, W), f(W))
         let program = "M1
         Registers 5
@@ -877,7 +877,7 @@ use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, c
 
     #[test]
     fn test_l1_query_runs() {
-        let mut machine = M1Machine::new();
+        let mut machine = Machine::new();
         let query = "M1
         Registers 5
         -----------------
