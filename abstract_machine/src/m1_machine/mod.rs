@@ -4,7 +4,7 @@ mod address;
 mod cell;
 mod machine;
 mod function_sig;
-mod m1_machine_instruction;
+mod machine_instruction;
 
 /*
 The M1 machine extends M0, I mostly treated it as an opportunity to refine what I had made in M0

@@ -1,14 +1,14 @@
 use std::{collections::HashMap, str::FromStr};
 
-use crate::m1_machine::{address::{M1Address, M1AddressType::{self, Register}}, function_sig::FunctionSig};
+use crate::m1_machine::{address::{Address, AddressType::{self, Register}}, function_sig::FunctionSig};
 
 /// for readability and clarity
-type RegisterAddress = M1Address;
-type ArgumentAddress = M1Address;
+type RegisterAddress = Address;
+type ArgumentAddress = Address;
 
 
 #[derive(PartialEq, Clone, Debug)]
-pub enum M1MachineInstruction {
+pub enum MachineInstruction {
     PutStruct(FunctionSig, RegisterAddress),
     SetVar(RegisterAddress),
     SetVal(RegisterAddress),
@@ -40,8 +40,8 @@ fn get_index(vec: &mut Vec<String>, search: &str) -> usize {
     vec.len() - 1
 }
 
-impl M1MachineInstruction {
-    pub fn text_to_instructions(text: Vec<&str>) -> (Vec<M1MachineInstruction>, Vec<String>, HashMap<String, usize>) {
+impl MachineInstruction {
+    pub fn text_to_instructions(text: Vec<&str>) -> (Vec<MachineInstruction>, Vec<String>, HashMap<String, usize>) {
         let mut instructions = Vec::new();
         let mut function_sig_map: HashMap<String, usize> = HashMap::new();
         let mut function_sigs = Vec::new();
@@ -82,7 +82,7 @@ impl M1MachineInstruction {
                     if parts.len() != 2 {
                         panic!("PutStruct requires a function signature: \"<name>/<arg_count>\"");
                     }
-                    M1MachineInstruction::PutStruct(
+                    MachineInstruction::PutStruct(
                         FunctionSig {
                             sig_index: get_index(&mut function_sigs, parts[0]),
                             arg_count: usize::from_str(parts[1]).expect("PutStruct requires a function signature: \"<name>/<arg_count>\"")
@@ -96,7 +96,7 @@ impl M1MachineInstruction {
                         panic!("GetStruct requires a function signature: \"<name>/<arg_count>\"");
                     }
                     
-                    M1MachineInstruction::GetStruct(
+                    MachineInstruction::GetStruct(
                         FunctionSig {
                             sig_index: get_index(&mut function_sigs, parts[0]),
                             arg_count: usize::from_str(parts[1]).expect("GetStruct requires a function signature: \"<name>/<arg_count>\"")
@@ -106,27 +106,27 @@ impl M1MachineInstruction {
                 },
                
 
-                "SetVar" => M1MachineInstruction::SetVar(Self::get_address_from_str(args[0], reg_or_arg).expect("SetVar requires a register or argument address: \"X<index>\" or \"A<index>\"")),
-                "SetVal" => M1MachineInstruction::SetVal(Self::get_address_from_str(args[0], reg_or_arg).expect("SetVal requires a register or argument address: \"X<index>\" or \"A<index>\"")),
-                "UnifyVar" => M1MachineInstruction::UnifyVar(Self::get_address_from_str(args[0], reg_or_arg).expect("UnifyVar requires a register or argument address: \"X<index>\" or \"A<index>\"")),
-                "UnifyVal" => M1MachineInstruction::UnifyVal(Self::get_address_from_str(args[0], reg_or_arg).expect("UnifyVal requires a register or argument address: \"X<index>\" or \"A<index>\"")),
+                "SetVar" => MachineInstruction::SetVar(Self::get_address_from_str(args[0], reg_or_arg).expect("SetVar requires a register or argument address: \"X<index>\" or \"A<index>\"")),
+                "SetVal" => MachineInstruction::SetVal(Self::get_address_from_str(args[0], reg_or_arg).expect("SetVal requires a register or argument address: \"X<index>\" or \"A<index>\"")),
+                "UnifyVar" => MachineInstruction::UnifyVar(Self::get_address_from_str(args[0], reg_or_arg).expect("UnifyVar requires a register or argument address: \"X<index>\" or \"A<index>\"")),
+                "UnifyVal" => MachineInstruction::UnifyVal(Self::get_address_from_str(args[0], reg_or_arg).expect("UnifyVal requires a register or argument address: \"X<index>\" or \"A<index>\"")),
 
-                "Call" => M1MachineInstruction::Call(args[0].to_string()),
-                "Proceed" => M1MachineInstruction::Proceed,
+                "Call" => MachineInstruction::Call(args[0].to_string()),
+                "Proceed" => MachineInstruction::Proceed,
 
-                "PutVar" => M1MachineInstruction::PutVar(
+                "PutVar" => MachineInstruction::PutVar(
                     Self::get_address_from_str(args[0], reg).expect("PutVar requires a register address: \"X<index>\""),
                     Self::get_address_from_str(args[1], arg).expect("PutVar requires an argument address: \"A<index>\"")
                 ),
-                "PutVal" => M1MachineInstruction::PutVal(
+                "PutVal" => MachineInstruction::PutVal(
                     Self::get_address_from_str(args[0], reg).expect("PutVal requires a register address: \"X<index>\""),
                     Self::get_address_from_str(args[1], arg).expect("PutVal requires an argument address: \"A<index>\"")
                 ),
-                "GetVar" => M1MachineInstruction::GetVar(
+                "GetVar" => MachineInstruction::GetVar(
                     Self::get_address_from_str(args[0], reg).expect("GetVar requires a register address: \"X<index>\""),
                     Self::get_address_from_str(args[1], arg).expect("GetVar requires an argument address: \"A<index>\"")
                 ),
-                "GetVal" => M1MachineInstruction::GetVal(
+                "GetVal" => MachineInstruction::GetVal(
                     Self::get_address_from_str(args[0], reg).expect("GetVal requires a register address: \"X<index>\""),
                     Self::get_address_from_str(args[1], arg).expect("GetVal requires an argument address: \"A<index>\"")
                 ),
@@ -139,7 +139,7 @@ impl M1MachineInstruction {
         (instructions, function_sigs,  function_sig_map)
     }
 
-    fn get_address_from_str(string: &str, required_type: (M1AddressType, Option<bool>)) -> Result<M1Address, String>{
+    fn get_address_from_str(string: &str, required_type: (AddressType, Option<bool>)) -> Result<Address, String>{
         let (address, is_arg) = RegisterAddress::from_str(string).unwrap();
         if address.addr_type == required_type.0 {
             if let Some(check) = required_type.1 {
@@ -157,36 +157,36 @@ impl M1MachineInstruction {
 
 #[cfg(test)]
 mod test {
-use crate::{address, m1_machine::{address::{M1Address, M1AddressType}, function_sig::FunctionSig, m1_machine_instruction::M1MachineInstruction}};
+use crate::{address, m1_machine::{address::{Address, AddressType}, function_sig::FunctionSig, machine_instruction::MachineInstruction}};
 
 
 
     #[test]
     fn test_all_instructions() {
         let instructions = vec![
-            // ("PutStruct f/1,X1", M1MachineInstruction::PutStruct(FunctionSig, ())),
-            ("SetVar X1", M1MachineInstruction::SetVar(address!(Register, 0))),
-            ("SetVal X1", M1MachineInstruction::SetVal(address!(Register, 0))),
+            // ("PutStruct f/1,X1", MachineInstruction::PutStruct(FunctionSig, ())),
+            ("SetVar X1", MachineInstruction::SetVar(address!(Register, 0))),
+            ("SetVal X1", MachineInstruction::SetVal(address!(Register, 0))),
 
             // ("GetStruct f/1,X1", ),
-            ("UnifyVar X1", M1MachineInstruction::UnifyVar(address!(Register, 0))),
-            ("UnifyVal X1", M1MachineInstruction::UnifyVal(address!(Register, 0))),
+            ("UnifyVar X1", MachineInstruction::UnifyVar(address!(Register, 0))),
+            ("UnifyVal X1", MachineInstruction::UnifyVal(address!(Register, 0))),
 
-            ("Call f/2", M1MachineInstruction::Call("f/2".to_string())),
-            ("Proceed", M1MachineInstruction::Proceed),
+            ("Call f/2", MachineInstruction::Call("f/2".to_string())),
+            ("Proceed", MachineInstruction::Proceed),
 
-            ("PutVar X1,A1", M1MachineInstruction::PutVar(address!(Register, 0), address!(Register, 0))),
-            ("PutVal X1,A1", M1MachineInstruction::PutVal(address!(Register, 0), address!(Register, 0))),
-            ("GetVar X1,A1", M1MachineInstruction::GetVar(address!(Register, 0), address!(Register, 0))),
-            ("GetVal X1,A1", M1MachineInstruction::GetVal(address!(Register, 0), address!(Register, 0))),
+            ("PutVar X1,A1", MachineInstruction::PutVar(address!(Register, 0), address!(Register, 0))),
+            ("PutVal X1,A1", MachineInstruction::PutVal(address!(Register, 0), address!(Register, 0))),
+            ("GetVar X1,A1", MachineInstruction::GetVar(address!(Register, 0), address!(Register, 0))),
+            ("GetVal X1,A1", MachineInstruction::GetVal(address!(Register, 0), address!(Register, 0))),
 
-            ("PutStruct f/2,X1", M1MachineInstruction::PutStruct(FunctionSig { sig_index: 0, arg_count: 2}, address!(Register, 0))),
-            ("GetStruct f/2,X1", M1MachineInstruction::GetStruct(FunctionSig { sig_index: 0, arg_count: 2}, address!(Register, 0)))
+            ("PutStruct f/2,X1", MachineInstruction::PutStruct(FunctionSig { sig_index: 0, arg_count: 2}, address!(Register, 0))),
+            ("GetStruct f/2,X1", MachineInstruction::GetStruct(FunctionSig { sig_index: 0, arg_count: 2}, address!(Register, 0)))
         ];
 
 
         for (instruction_str, exp_result) in instructions {
-            assert_eq!(M1MachineInstruction::text_to_instructions(vec![instruction_str]).0[0], exp_result)
+            assert_eq!(MachineInstruction::text_to_instructions(vec![instruction_str]).0[0], exp_result)
         }
     }
 
@@ -199,14 +199,14 @@ use crate::{address, m1_machine::{address::{M1Address, M1AddressType}, function_
         Proceed
         GetStruct Beans/3,X4";
         assert_eq!(
-            M1MachineInstruction::text_to_instructions(instructions.split("\n").collect()).0,
+            MachineInstruction::text_to_instructions(instructions.split("\n").collect()).0,
             vec![
-                M1MachineInstruction::SetVar(address!(Register, 0)),
-                M1MachineInstruction::SetVal(address!(Register, 1)),
-                M1MachineInstruction::PutStruct(FunctionSig { sig_index: 0, arg_count: 2}, address!(Register, 2)),
-                M1MachineInstruction::Call("Gaming/2".to_string()),
-                M1MachineInstruction::Proceed,
-                M1MachineInstruction::GetStruct(FunctionSig { sig_index: 1, arg_count: 3}, address!(Register, 3))
+                MachineInstruction::SetVar(address!(Register, 0)),
+                MachineInstruction::SetVal(address!(Register, 1)),
+                MachineInstruction::PutStruct(FunctionSig { sig_index: 0, arg_count: 2}, address!(Register, 2)),
+                MachineInstruction::Call("Gaming/2".to_string()),
+                MachineInstruction::Proceed,
+                MachineInstruction::GetStruct(FunctionSig { sig_index: 1, arg_count: 3}, address!(Register, 3))
             ]
         )
     }

@@ -3,42 +3,40 @@ use std::{fs, panic};
 
 use crate::address;
 use crate::heap::Heap;
-use crate::m1_machine::m1_machine_instruction::M1MachineInstruction;
+use crate::m1_machine::machine_instruction::MachineInstruction;
 
 use super::function_sig::FunctionSig;
 use super::address::*;
-use super::cell::M1Cell;
+use super::cell::Cell;
 
-
-type Address = M1Address; // easier to read
 
 
 pub struct M1Machine {
-    heap: Heap<M1Cell>,
-    registers: Vec<M1Cell>,
+    heap: Heap<Cell>,
+    registers: Vec<Cell>,
     register_count: usize,
 
-    instructions: Vec<M1MachineInstruction>,
+    instructions: Vec<MachineInstruction>,
     sigs: Vec<String>,
     func_sig_map: HashMap<String, usize>,
 
     next_subterm_address: Address,
     next_instruction: usize, // P - the register in which we store the next instruction to execute
 
-    mode: M1MachineMode
+    mode: MachineMode
 }
 
-enum M1MachineMode {
+enum MachineMode {
     Read,
     Write
 }
 
 #[derive(Debug, PartialEq)]
-struct M1MachineError(String);
+struct MachineError(String);
 
-impl M1MachineError {
+impl MachineError {
     pub fn new<T: ToString>(message: T) -> Self {
-        M1MachineError(message.to_string())
+        MachineError(message.to_string())
     }
 }
 
@@ -55,7 +53,7 @@ impl M1Machine {
             func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
             next_instruction: 0,
-            mode: M1MachineMode::Read
+            mode: MachineMode::Read
         }
     }
 
@@ -93,7 +91,7 @@ impl M1Machine {
 
         self.register_count = register_count;
         for _ in 0..register_count {
-            self.registers.push(M1Cell::None);
+            self.registers.push(Cell::None);
         }
 
         if lines.remove(0) != "-----------------" {
@@ -103,31 +101,31 @@ impl M1Machine {
         
 
         // need to process function name map
-        let (instructions, func_sigs, func_sig_map) = M1MachineInstruction::text_to_instructions(lines);
+        let (instructions, func_sigs, func_sig_map) = MachineInstruction::text_to_instructions(lines);
         self.instructions = instructions;
         self.sigs = func_sigs;
         self.func_sig_map = func_sig_map;
     }
 
-    fn run(&mut self) -> Result<(), M1MachineError>{
+    fn run(&mut self) -> Result<(), MachineError>{
         let terminate = self.instructions.len();
 
         while self.next_instruction < terminate {
             // println!("Running instruction {:?}", self.instructions[self.next_instruction]);
             match &self.instructions[self.next_instruction] {
-                M1MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
-                M1MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
-                M1MachineInstruction::SetVal(reg) => self.set_value(*reg)?,
-                M1MachineInstruction::GetStruct(sig, reg) => self.get_structure(*sig, *reg)?,
-                M1MachineInstruction::UnifyVar(reg) => self.unify_variable(*reg)?,
-                M1MachineInstruction::UnifyVal(reg) => self.unify_value(*reg)?,
-                M1MachineInstruction::Call(func_sig) => self.next_instruction = self.call(&func_sig.clone())?,
-                M1MachineInstruction::PutVar(reg, arg) => self.put_variable(*reg, *arg)?,
-                M1MachineInstruction::PutVal(reg, arg) => self.put_value(*reg, *arg)?,
-                M1MachineInstruction::GetVar(reg, arg) => self.get_variable(*reg, *arg)?,
-                M1MachineInstruction::GetVal(reg, arg) => self.get_value(*reg, *arg)?,
+                MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
+                MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
+                MachineInstruction::SetVal(reg) => self.set_value(*reg)?,
+                MachineInstruction::GetStruct(sig, reg) => self.get_structure(*sig, *reg)?,
+                MachineInstruction::UnifyVar(reg) => self.unify_variable(*reg)?,
+                MachineInstruction::UnifyVal(reg) => self.unify_value(*reg)?,
+                MachineInstruction::Call(func_sig) => self.next_instruction = self.call(&func_sig.clone())?,
+                MachineInstruction::PutVar(reg, arg) => self.put_variable(*reg, *arg)?,
+                MachineInstruction::PutVal(reg, arg) => self.put_value(*reg, *arg)?,
+                MachineInstruction::GetVar(reg, arg) => self.get_variable(*reg, *arg)?,
+                MachineInstruction::GetVal(reg, arg) => self.get_value(*reg, *arg)?,
 
-                _ => return Err(M1MachineError::new(format!("Encountered unknown instruction {:?}", self.instructions[self.next_instruction])))
+                _ => return Err(MachineError::new(format!("Encountered unknown instruction {:?}", self.instructions[self.next_instruction])))
             }
             self.next_instruction += 1;
             // self.print_heap();
@@ -159,85 +157,79 @@ impl M1Machine {
 
 // helper funtions
 impl M1Machine {
-    fn register(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
+    fn register(&self, addr: Address) -> Result<Cell, MachineError> {
         match addr.addr_type {
-            M1AddressType::Register => {
+            AddressType::Register => {
                 if addr.val > self.register_count {
-                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
+                    return Err(MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(self.registers[addr.val])
             },
-            // M1AddressType::Argument => {
-            //     if addr.val >= self.argument_count {
-            //         return Err(M1MachineError::new("Attempted to get argument cell outside of argument limits"));
-            //     }
-            //     Ok(self.registers[addr.val])
-            // },
-            _ => Err(M1MachineError::new("Attempted to get register without register or argument address"))
+            _ => Err(MachineError::new("Attempted to get register without register or argument address"))
         }
     }
 
-    fn register_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
+    fn register_mut(&mut self, addr: Address) -> Result<&mut Cell, MachineError> {
         match addr.addr_type {
-            M1AddressType::Register => {
+            AddressType::Register => {
                 if addr.val > self.register_count {
-                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
+                    return Err(MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(&mut self.registers[addr.val])
             },
-            _ => Err(M1MachineError::new("Attempted to get register without register or argument address"))
+            _ => Err(MachineError::new("Attempted to get register without register or argument address"))
         }
     }
     
-    fn heap(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
+    fn heap(&self, addr: Address) -> Result<Cell, MachineError> {
         match addr.addr_type {
-            M1AddressType::Heap => {
+            AddressType::Heap => {
                 Ok(self.heap[addr.val])
             },
-            _ => Err(M1MachineError::new("Attempted to get heap cell without heap address"))
+            _ => Err(MachineError::new("Attempted to get heap cell without heap address"))
         }
     }
 
-    fn heap_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
+    fn heap_mut(&mut self, addr: Address) -> Result<&mut Cell, MachineError> {
         match addr.addr_type {
-            M1AddressType::Heap => {
+            AddressType::Heap => {
                 Ok(&mut self.heap[addr.val])
             },
-            _ => Err(M1MachineError::new("Attempted to get heap cell without heap address"))
+            _ => Err(MachineError::new("Attempted to get heap cell without heap address"))
         }
     }
 
-    fn store(&self, addr: Address) -> Result<M1Cell, M1MachineError> {
+    fn store(&self, addr: Address) -> Result<Cell, MachineError> {
         match addr.addr_type {
-            M1AddressType::Register => {
+            AddressType::Register => {
                 if addr.val > self.register_count {
-                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
+                    return Err(MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(self.registers[addr.val])
             },
-            M1AddressType::Heap => {
+            AddressType::Heap => {
                 Ok(self.heap[addr.val])
             },
         }
     }
 
-    fn store_mut(&mut self, addr: Address) -> Result<&mut M1Cell, M1MachineError> {
+    fn store_mut(&mut self, addr: Address) -> Result<&mut Cell, MachineError> {
         match addr.addr_type {
-            M1AddressType::Register => {
+            AddressType::Register => {
                 if addr.val > self.register_count {
-                    return Err(M1MachineError::new("Attempted to get register cell out of index"));
+                    return Err(MachineError::new("Attempted to get register cell out of index"));
                 }
                 Ok(&mut self.registers[addr.val])
             },
-            M1AddressType::Heap => {
+            AddressType::Heap => {
                 Ok(&mut self.heap[addr.val])
             },
         }
     }
 
-    fn deref(&self, a: Address) -> Result<Address, M1MachineError> {
+    fn deref(&self, a: Address) -> Result<Address, MachineError> {
         match self.store(a)? {
-            M1Cell::Ref(val) => {
+            Cell::Ref(val) => {
                 if val != a {
                     self.deref(val)
                 } else {
@@ -249,39 +241,36 @@ impl M1Machine {
     }
 
     /// one of the cells must be an unbound ref cell
-    fn bind(&mut self, a: Address, b: Address) -> Result<(), M1MachineError> {
-        // *self.store_mut(target)? = M1Cell::Ref(value);
+    fn bind(&mut self, a: Address, b: Address) -> Result<(), MachineError> {
+        // *self.store_mut(target)? = Cell::Ref(value);
         let (x, y) = (self.deref(a)?, self.deref(b)?);
         match (self.store(a)?, self.store(b)?) {
-            (M1Cell::Ref(x), M1Cell::Ref(y)) => {
+            (Cell::Ref(x), Cell::Ref(y)) => {
                 match (x == a, y == b) {
                     (true, true) | (true, false) => {
-                        *self.store_mut(a)? = M1Cell::Ref(b); // bind b to a
+                        *self.store_mut(a)? = Cell::Ref(b); // bind b to a
                     },
                     (false, true) => {
-                        *self.store_mut(b)? = M1Cell::Ref(a); // bind a to b
+                        *self.store_mut(b)? = Cell::Ref(a); // bind a to b
                     },
-                    _ => return Err(M1MachineError::new("Need one unbound REF cell to bind"))
-                }
-                if x == a && y == b {
-
+                    _ => return Err(MachineError::new("Need one unbound REF cell to bind"))
                 }
             },
-            (M1Cell::Ref(x), _) => {
+            (Cell::Ref(x), _) => {
                 if x == a {
-                    *self.store_mut(a)? = M1Cell::Ref(b); // a is unbound
+                    *self.store_mut(a)? = Cell::Ref(b); // a is unbound
                 } else {
-                    return Err(M1MachineError::new("Cannot bind to bound REF cell"))
+                    return Err(MachineError::new("Cannot bind to bound REF cell"))
                 }
             },
-            (_, M1Cell::Ref(y)) => {
+            (_, Cell::Ref(y)) => {
                 if y == b {
-                    *self.store_mut(b)? = M1Cell::Ref(a); // b is unbound
+                    *self.store_mut(b)? = Cell::Ref(a); // b is unbound
                 } else {
-                    return Err(M1MachineError::new("Cannot bind to bound REF cell"))
+                    return Err(MachineError::new("Cannot bind to bound REF cell"))
                 }
             },
-            _ => return Err(M1MachineError::new("Need one REF cell to bind"))
+            _ => return Err(MachineError::new("Need one REF cell to bind"))
         }
         Ok(())
     }
@@ -299,9 +288,9 @@ impl M1Machine {
     /// register <- HEAP[H];
     /// H <- H+2;
     /// ```
-    fn put_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), M1MachineError> {
-        let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
-        self.heap.add(M1Cell::Function(sig));
+    fn put_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), MachineError> {
+        let h = self.heap.add(Cell::Str(address!(Heap, self.heap.top() + 1)));
+        self.heap.add(Cell::Function(sig));
         *self.register_mut(register_id)? = self.heap[h];
         Ok(())
     }
@@ -313,8 +302,8 @@ impl M1Machine {
     /// register <- HEAP[H];
     /// H <- H + 1;
     /// ```
-    fn set_variable(&mut self, register_id: Address) -> Result<(), M1MachineError> {
-        let h = self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
+    fn set_variable(&mut self, register_id: Address) -> Result<(), MachineError> {
+        let h = self.heap.add(Cell::Ref(address!(Heap, self.heap.top())));
         *self.register_mut(register_id)? = self.heap[h];
         Ok(())
     }
@@ -325,7 +314,7 @@ impl M1Machine {
     /// HEAP[H] <- register;
     /// H <- H + 1;
     /// ```
-    fn set_value(&mut self, register_id: Address) -> Result<(), M1MachineError> {
+    fn set_value(&mut self, register_id: Address) -> Result<(), MachineError> {
         self.heap.add(self.register(register_id)?);
         Ok(())
     }
@@ -349,32 +338,32 @@ impl M1Machine {
     ///                 else fail <- true
     /// endcase;
     /// ```
-    fn get_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), M1MachineError> {
+    fn get_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), MachineError> {
         let addr = self.deref(register_id)?;
 
         self.next_subterm_address = address!(Heap, 1); // from the errata
 
         match self.store(addr)? {
-            M1Cell::Ref(_) => {
-                let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
-                self.heap.add(M1Cell::Function(sig));
+            Cell::Ref(_) => {
+                let h = self.heap.add(Cell::Str(address!(Heap, self.heap.top() + 1)));
+                self.heap.add(Cell::Function(sig));
                 self.bind(addr, address!(Heap, h));
-                self.mode = M1MachineMode::Write;
+                self.mode = MachineMode::Write;
             },
-            M1Cell::Str(a) => {
+            Cell::Str(a) => {
                 match self.heap(a)? {
-                    M1Cell::Function(sub_sig) => {
+                    Cell::Function(sub_sig) => {
                         if sig == sub_sig {
                             self.next_subterm_address = a + 1;
-                            self.mode = M1MachineMode::Read;
+                            self.mode = MachineMode::Read;
                         } else {
-                            return Err(M1MachineError::new("Failed to get structure"));
+                            return Err(MachineError::new("Failed to get structure"));
                         }
                     },
-                    _ => return Err(M1MachineError::new("Failed to get structure"))
+                    _ => return Err(MachineError::new("Failed to get structure"))
                 }
             },
-            _ => return Err(M1MachineError::new("Failed to get structure"))
+            _ => return Err(MachineError::new("Failed to get structure"))
         }
         Ok(())
     }
@@ -390,14 +379,14 @@ impl M1Machine {
     /// endcase;
     /// S <- S + 1;
     /// ```
-    fn unify_variable(&mut self, register_id: Address) -> Result<(), M1MachineError> {
+    fn unify_variable(&mut self, register_id: Address) -> Result<(), MachineError> {
         println!("{:?}", self.next_subterm_address);
         match self.mode {
-            M1MachineMode::Read => {
+            MachineMode::Read => {
                 *self.register_mut(register_id)? = self.heap(self.next_subterm_address)?;
             },
-            M1MachineMode::Write => {
-                let h= self.heap.add(M1Cell::Ref(address!(Heap, self.heap.top())));
+            MachineMode::Write => {
+                let h= self.heap.add(Cell::Ref(address!(Heap, self.heap.top())));
                 *self.register_mut(register_id)? = self.heap[h];
             }
         }
@@ -415,12 +404,12 @@ impl M1Machine {
     /// endcase;
     /// S <- S + 1;
     /// ```
-    fn unify_value(&mut self, register_id: Address) -> Result<(), M1MachineError> {
+    fn unify_value(&mut self, register_id: Address) -> Result<(), MachineError> {
         match self.mode {
-            M1MachineMode::Read => {
+            MachineMode::Read => {
                 self.unify(register_id, self.next_subterm_address);
             },
-            M1MachineMode::Write => {
+            MachineMode::Write => {
                 self.heap.add(self.register(register_id)?);
             }
         }
@@ -429,7 +418,7 @@ impl M1Machine {
     }
 
     // I am not writing out all the WAM code for this
-    fn unify(&mut self, a1: Address, a2: Address) -> Result<(), M1MachineError> {
+    fn unify(&mut self, a1: Address, a2: Address) -> Result<(), MachineError> {
         let mut pdl = Vec::new();
         let mut fail = false;
 
@@ -474,7 +463,7 @@ impl M1Machine {
         }
 
         if fail {
-            return Err(M1MachineError::new("Failed to unify"));
+            return Err(MachineError::new("Failed to unify"));
         }
         Ok(())
     }
@@ -483,14 +472,14 @@ impl M1Machine {
 
 // new functions
 impl M1Machine {
-    fn call(&mut self, function_sig: &str) -> Result<usize, M1MachineError> {
+    fn call(&mut self, function_sig: &str) -> Result<usize, MachineError> {
         if let Some(index) = self.func_sig_map.get(function_sig) {
             if *index < self.instructions.len() {
                 return Ok(*index);
             }
-            return Err(M1MachineError::new("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
+            return Err(MachineError::new("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
         }
-        Err(M1MachineError::new(format!("Tried to call a function that doesn't exist: {}", function_sig)))
+        Err(MachineError::new(format!("Tried to call a function that doesn't exist: {}", function_sig)))
     }
 
     fn proceed(&mut self) {
@@ -505,8 +494,8 @@ impl M1Machine {
     /// Ai <- HEAP[H];
     /// H <- H+1;
     /// ```
-    fn put_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
-        let cell = M1Cell::Ref(address!(Heap, self.heap.top()));
+    fn put_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
+        let cell = Cell::Ref(address!(Heap, self.heap.top()));
         self.heap.add(cell);
         *self.register_mut(register_id)? = cell;
         *self.register_mut(argument_reg_id)? = cell;
@@ -518,7 +507,7 @@ impl M1Machine {
     ///```
     /// Ai <- Xn
     /// ```
-    fn put_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+    fn put_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
         *self.register_mut(argument_reg_id)? = self.register(register_id)?;
         Ok(())
     }
@@ -528,7 +517,7 @@ impl M1Machine {
     ///```
     /// Xn <- Ai
     /// ```
-    fn get_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+    fn get_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
         *self.register_mut(register_id)? = self.register(argument_reg_id)?;
         Ok(())
     }
@@ -538,14 +527,14 @@ impl M1Machine {
     ///```
     /// unify(Xn, Ai)
     /// ```
-    fn get_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), M1MachineError> {
+    fn get_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
         self.unify(register_id, argument_reg_id)
     }
 }
 
 #[cfg(test)]
 mod test {
-    use crate::{address, heap::Heap, m1_machine::{cell::M1Cell, function_sig::FunctionSig, machine::{M1Machine, M1MachineError}, address::*}};
+    use crate::{address, heap::Heap, m1_machine::{cell::Cell, function_sig::FunctionSig, machine::{M1Machine, MachineError}, address::*}};
 
 
     #[test]
@@ -570,29 +559,29 @@ mod test {
 
         // check
         assert_eq!(machine.heap, Heap::from_vec(vec![
-            M1Cell::Str(address!(Heap, 1)),
-            M1Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }),
-            M1Cell::Ref(address!(Heap, 2)),
-            M1Cell::Ref(address!(Heap, 3)),
+            Cell::Str(address!(Heap, 1)),
+            Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }),
+            Cell::Ref(address!(Heap, 2)),
+            Cell::Ref(address!(Heap, 3)),
 
-            M1Cell::Str(address!(Heap, 5)),
-            M1Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
-            M1Cell::Ref(address!(Heap, 3)),
+            Cell::Str(address!(Heap, 5)),
+            Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
+            Cell::Ref(address!(Heap, 3)),
             
-            M1Cell::Str(address!(Heap, 8)),
-            M1Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
-            M1Cell::Ref(address!(Heap, 2)),
-            M1Cell::Str(address!(Heap, 1)),
-            M1Cell::Str(address!(Heap, 5))
+            Cell::Str(address!(Heap, 8)),
+            Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
+            Cell::Ref(address!(Heap, 2)),
+            Cell::Str(address!(Heap, 1)),
+            Cell::Str(address!(Heap, 5))
         ]));
 
 
         assert_eq!(machine.registers, vec![
-            M1Cell::Str(address!(Heap, 8)), // x1 - p
-            M1Cell::Ref(address!(Heap, 2)), // x2 - Z
-            M1Cell::Str(address!(Heap, 1)), // x3 - h
-            M1Cell::Str(address!(Heap, 5)), // x4 - f
-            M1Cell::Ref(address!(Heap, 3)), // x5 - W
+            Cell::Str(address!(Heap, 8)), // x1 - p
+            Cell::Ref(address!(Heap, 2)), // x2 - Z
+            Cell::Str(address!(Heap, 1)), // x3 - h
+            Cell::Str(address!(Heap, 5)), // x4 - f
+            Cell::Ref(address!(Heap, 3)), // x5 - W
         ]);
     }
 
@@ -643,7 +632,7 @@ mod test {
         Call p/3
         ";
         machine.load(&query.replace("    ", ""));
-        assert_eq!(machine.run(), Err(M1MachineError::new("Tried to call a function that doesn't exist: p/3"))); // this is supposed to fail, or more acturatelly will fail
+        assert_eq!(machine.run(), Err(MachineError::new("Tried to call a function that doesn't exist: p/3"))); // this is supposed to fail, or more acturatelly will fail
     }
 
     #[test]
@@ -657,21 +646,21 @@ mod test {
 
 
         machine.heap = Heap::from_vec(vec![
-            M1Cell::Str(address!(Heap, 1)),
-            M1Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
-            M1Cell::Ref(address!(Heap, 2)), // X
+            Cell::Str(address!(Heap, 1)),
+            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
+            Cell::Ref(address!(Heap, 2)), // X
 
-            M1Cell::Str(address!(Heap, 4)),
-            M1Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}), // g/2
-            M1Cell::Ref(address!(Heap, 2)), // X
-            M1Cell::Str(address!(Heap, 7)),
-            M1Cell::Function(FunctionSig{sig_index: 2, arg_count: 0}), // a/0
+            Cell::Str(address!(Heap, 4)),
+            Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}), // g/2
+            Cell::Ref(address!(Heap, 2)), // X
+            Cell::Str(address!(Heap, 7)),
+            Cell::Function(FunctionSig{sig_index: 2, arg_count: 0}), // a/0
 
-            M1Cell::Str(address!(Heap, 9)),
-            M1Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
-            M1Cell::Str(address!(Heap, 12)),
-            M1Cell::Ref(address!(Heap, 11)), // Y
-            M1Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}), // b/0
+            Cell::Str(address!(Heap, 9)),
+            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
+            Cell::Str(address!(Heap, 12)),
+            Cell::Ref(address!(Heap, 11)), // Y
+            Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}), // b/0
         ]);
         machine.sigs = vec!["f".to_string(), "g".to_string(), "a".to_string(), "b".to_string()];
         let a1 = address!(Heap, 0);
@@ -684,15 +673,15 @@ mod test {
         
 
         match machine.store(machine.deref(ax).unwrap()).unwrap() {
-            M1Cell::Str(addr) => {
-                assert_eq!(machine.store(addr).unwrap(), M1Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}))
+            Cell::Str(addr) => {
+                assert_eq!(machine.store(addr).unwrap(), Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}))
             },
             _ => assert!(false)
         };
 
         match machine.store(machine.deref(ay).unwrap()).unwrap() {
-            M1Cell::Str(addr) => {
-                assert_eq!(machine.store(addr).unwrap(), M1Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}))
+            Cell::Str(addr) => {
+                assert_eq!(machine.store(addr).unwrap(), Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}))
             },
             _ => {
                 println!("{:?}",machine.store(machine.deref(ay).unwrap()).unwrap());
@@ -743,22 +732,22 @@ mod test {
 
         // I think that the below is the heap that the m1 query will get, based on doing it by hand
         // assert_eq!(machine.heap, Heap::from_vec(vec![
-        //     M1Cell::Ref(address!(Heap, 0)), // Z
+        //     Cell::Ref(address!(Heap, 0)), // Z
 
-        //     M1Cell::Str(address!(Heap, 2)),
-        //     M1Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }), // h/2
-        //     M1Cell::Ref(address!(Heap, 0)),
-        //     M1Cell::Ref(address!(Heap, 4)),
+        //     Cell::Str(address!(Heap, 2)),
+        //     Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }), // h/2
+        //     Cell::Ref(address!(Heap, 0)),
+        //     Cell::Ref(address!(Heap, 4)),
 
-        //     M1Cell::Str(address!(Heap, 6)),
-        //     M1Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
-        //     M1Cell::Ref(address!(Heap, 4))
+        //     Cell::Str(address!(Heap, 6)),
+        //     Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
+        //     Cell::Ref(address!(Heap, 4))
             
-        //     // M1Cell::Str(address!(Heap, 9)),
-        //     // M1Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
-        //     // M1Cell::Ref(address!(Heap, 2)),
-        //     // M1Cell::Str(address!(Heap, 1)),
-        //     // M1Cell::Str(address!(Heap, 5))
+        //     // Cell::Str(address!(Heap, 9)),
+        //     // Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
+        //     // Cell::Ref(address!(Heap, 2)),
+        //     // Cell::Str(address!(Heap, 1)),
+        //     // Cell::Str(address!(Heap, 5))
         // ]));
 
         assert_eq!(machine_one.heap, machine_two.heap)
