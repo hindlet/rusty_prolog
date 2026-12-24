@@ -31,6 +31,13 @@ impl<T: Copy + PartialEq> Heap<T> {
         self.top += 1;
         r
     }
+
+    pub fn from_vec(vec: Vec<T>) -> Self {
+        Heap {
+            top: vec.len(),
+            contents: vec
+        }
+    }
 }
 
 impl<T: Copy + PartialEq> Index<usize> for Heap<T> {

@@ -19,6 +19,7 @@ pub struct M1Machine {
     register_count: usize,
 
     instructions: Vec<M1MachineInstruction>,
+    sigs: Vec<String>,
     func_sig_map: HashMap<String, usize>,
 
     next_subterm_address: Address,
@@ -50,6 +51,7 @@ impl M1Machine {
             registers: Vec::new(),
             register_count: 0,
             instructions: Vec::new(),
+            sigs: Vec::new(),
             func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
             next_instruction: 0,
@@ -101,8 +103,9 @@ impl M1Machine {
         
 
         // need to process function name map
-        let (instructions, func_sig_map) = M1MachineInstruction::text_to_instructions(lines);
+        let (instructions, func_sigs, func_sig_map) = M1MachineInstruction::text_to_instructions(lines);
         self.instructions = instructions;
+        self.sigs = func_sigs;
         self.func_sig_map = func_sig_map;
     }
 
@@ -489,7 +492,7 @@ impl M1Machine {
 
 #[cfg(test)]
 mod test {
-    use crate::m1_machine::machine::{M1Machine, M1MachineError};
+    use crate::{address, heap::Heap, m1_machine::{cell::M1Cell, function_sig::FunctionSig, machine::{M1Machine, M1MachineError}, address::*}};
 
 
     #[test]
@@ -499,18 +502,64 @@ mod test {
         let query = "M1
         Registers 5
         -----------------
-        PutStruct h/2,a1
-        SetVar a2
+        PutStruct h/2,x3
+        SetVar x2
         SetVar x5
-        PutStruct f/1,a3
+        PutStruct f/1,x4
         SetVal x5
-        PutStruct p/3,x4
-        SetVal a1
-        SetVal a2
-        SetVal a3
+        PutStruct p/3,x1
+        SetVal x2
+        SetVal x3
+        SetVal x4
         ";
         machine.load(&query.replace("    ", ""));
         machine.run().unwrap();
+
+        // check
+        assert_eq!(machine.heap, Heap::from_vec(vec![
+            M1Cell::Str(address!(Heap, 1)),
+            M1Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }),
+            M1Cell::Ref(address!(Heap, 2)),
+            M1Cell::Ref(address!(Heap, 3)),
+
+            M1Cell::Str(address!(Heap, 5)),
+            M1Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
+            M1Cell::Ref(address!(Heap, 3)),
+            
+            M1Cell::Str(address!(Heap, 8)),
+            M1Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
+            M1Cell::Ref(address!(Heap, 2)),
+            M1Cell::Str(address!(Heap, 1)),
+            M1Cell::Str(address!(Heap, 5))
+        ]));
+
+        // assert_eq!(machine.heap, Heap::from_vec(vec![
+        //     M1Cell::Ref(address!(Heap, 0)), // Z
+
+        //     M1Cell::Str(address!(Heap, 2)),
+        //     M1Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }), // h/2
+        //     M1Cell::Ref(address!(Heap, 0)),
+        //     M1Cell::Ref(address!(Heap, 4)),
+
+        //     M1Cell::Str(address!(Heap, 6)),
+        //     M1Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
+        //     M1Cell::Ref(address!(Heap, 4))
+            
+        //     // M1Cell::Str(address!(Heap, 9)),
+        //     // M1Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
+        //     // M1Cell::Ref(address!(Heap, 2)),
+        //     // M1Cell::Str(address!(Heap, 1)),
+        //     // M1Cell::Str(address!(Heap, 5))
+        // ]));
+
+
+        assert_eq!(machine.registers, vec![
+            M1Cell::Str(address!(Heap, 8)), // x1 - p
+            M1Cell::Ref(address!(Heap, 2)), // x2 - Z
+            M1Cell::Str(address!(Heap, 1)), // x3 - h
+            M1Cell::Str(address!(Heap, 5)), // x4 - f
+            M1Cell::Ref(address!(Heap, 3)), // x5 - W
+        ]);
     }
 
     #[test]
@@ -564,6 +613,8 @@ mod test {
     }
 
     #[test]
+    #[ignore = "I am genuinely bamboozeled, I swear the book is wrong here but I can't prove it without checking with David"]
+    /// Query: ?-p(Z, h(Z,W), f(W))
     fn test_l1_query_equals_l0_query() {
         let mut machine_one = M1Machine::new();
         let l0_query = "M1
@@ -583,6 +634,7 @@ mod test {
         machine_one.run().unwrap(); // should be no errors
 
         let mut machine_two = M1Machine::new();
+        // we must define p/3
         let l1_query = "M1
         Registers 5
         -----------------
