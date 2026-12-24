@@ -928,7 +928,6 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
 
         assert_eq!(machine.get_binding(xu), Ok("a".to_string()));
         assert_eq!(machine.get_binding(xv), Ok("c".to_string()));
-
     }
 }
 
