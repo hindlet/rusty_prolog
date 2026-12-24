@@ -59,12 +59,22 @@ impl M1MachineInstruction {
                 continue;
             }
 
-            let instruction: Vec<&str> = instruction_line.trim().split(" ").collect();
+            let instruction = {
+                let parts: Vec<&str> = instruction_line.split(" : ").collect();
+                if parts.len() == 2 {
+                    function_sig_map.insert(parts[0].to_string(), i);
+                    parts[1]
+                } else {parts[0]}
+            };
+
+            let instruction: Vec<&str> = instruction.trim().split(" ").collect();
             let args = if instruction.len() >= 2 {
                 instruction[1].split(",").collect()
             } else {vec![]};
 
-            println!("{:?} :: {:?}", instruction_line, instruction);
+            
+
+            // println!("{:?} :: {:?}", instruction_line, instruction);
 
             let instruction = match instruction[0] {
                 "PutStruct" => {
@@ -103,10 +113,6 @@ impl M1MachineInstruction {
 
                 "Call" => M1MachineInstruction::Call(args[0].to_string()),
                 "Proceed" => M1MachineInstruction::Proceed,
-                "Procedure" => {
-                    function_sig_map.insert(args[0].to_string(), i);
-                    M1MachineInstruction::None
-                },
 
                 "PutVar" => M1MachineInstruction::PutVar(
                     Self::get_address_from_str(args[0], reg).expect("PutVar requires a register address: \"X<index>\""),

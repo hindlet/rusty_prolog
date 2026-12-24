@@ -1,5 +1,6 @@
 mod m0_machine;
 mod m1_machine;
+mod better_machine;
 mod heap;
 
 fn main() {

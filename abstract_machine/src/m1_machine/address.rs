@@ -1,4 +1,4 @@
-use std::{num::ParseIntError, ops::{Add, AddAssign, BitOr}, str::FromStr};
+use std::{fmt::Display, num::ParseIntError, ops::{Add, AddAssign, BitOr}, str::FromStr};
 
 
 
@@ -57,6 +57,14 @@ impl M1Address {
             val: usize::from_str(&val_str)? - 1 // we subtract 1 to allow the machine code to start at x1 instead of x0
         }, addr_type.1))
     }
+    
+    pub fn to_string(&self) -> String {
+        let char = match self.addr_type {
+            M1AddressType::Heap => "H",
+            M1AddressType::Register => "X"
+        };
+        format!("{}{}", char, self.val)
+    }
 }
 
 
@@ -75,8 +83,6 @@ impl AddAssign<usize> for M1Address {
         self.val += rhs;
     }
 }
-
-
 
 #[cfg(test)]
 mod test {

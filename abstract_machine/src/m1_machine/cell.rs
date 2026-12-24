@@ -46,4 +46,13 @@ impl M1Cell {
             _ => panic!("Attempt to get signature from non-signature cell")
         }
     }
+
+    pub fn to_string(&self, sigs: &Vec<String>) -> String{
+        match self {
+            M1Cell::Str(index) => format!("STR {}", index.to_string()),
+            M1Cell::Ref(index) => format!("REF {}", index.to_string()),
+            M1Cell::Function(sig) => format!("{}", sig.to_string(sigs)),
+            _ => {"NONE".to_string()}
+        }
+    }
 }

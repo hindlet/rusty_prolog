@@ -38,6 +38,10 @@ impl<T: Copy + PartialEq> Heap<T> {
             contents: vec
         }
     }
+
+    pub fn get_contents(&self) -> &Vec<T> {
+        &self.contents
+    }
 }
 
 impl<T: Copy + PartialEq> Index<usize> for Heap<T> {

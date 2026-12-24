@@ -113,14 +113,14 @@ impl M1Machine {
         let terminate = self.instructions.len();
 
         while self.next_instruction < terminate {
-            // println!("Running instruction {:?}", self.instructions[curr_instruction]);
+            // println!("Running instruction {:?}", self.instructions[self.next_instruction]);
             match &self.instructions[self.next_instruction] {
                 M1MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
                 M1MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
                 M1MachineInstruction::SetVal(reg) => self.set_value(*reg)?,
                 M1MachineInstruction::GetStruct(sig, reg) => self.get_structure(*sig, *reg)?,
-                M1MachineInstruction::UnifyVar(reg) => self.unify_value(*reg)?,
-                M1MachineInstruction::UnifyVal(reg) => self.unify_variable(*reg)?,
+                M1MachineInstruction::UnifyVar(reg) => self.unify_variable(*reg)?,
+                M1MachineInstruction::UnifyVal(reg) => self.unify_value(*reg)?,
                 M1MachineInstruction::Call(func_sig) => self.next_instruction = self.call(&func_sig.clone())?,
                 M1MachineInstruction::PutVar(reg, arg) => self.put_variable(*reg, *arg)?,
                 M1MachineInstruction::PutVal(reg, arg) => self.put_value(*reg, *arg)?,
@@ -130,6 +130,8 @@ impl M1Machine {
                 _ => return Err(M1MachineError::new(format!("Encountered unknown instruction {:?}", self.instructions[self.next_instruction])))
             }
             self.next_instruction += 1;
+            // self.print_heap();
+            // self.print_registers();
         }
         Ok(())
     }
@@ -137,8 +139,20 @@ impl M1Machine {
     
 
     ///////////////// debug
-    fn print_heap(&self) {
+    pub fn print_heap(&self) {
+        println!("HEAP");
+        for (cell_index, cell) in self.heap.get_contents().iter().enumerate() {
+            println!("{:02}|{}", cell_index, cell.to_string(&self.sigs));
+        }
+        println!("\n\n")
+    }
 
+    pub fn print_registers(&self) {
+        println!("REGISTERS");
+        for (cell_index, cell) in self.registers.iter().enumerate() {
+            println!("{:02}|{}", cell_index, cell.to_string(&self.sigs));
+        }
+        println!("\n\n")
     }
 
 }
@@ -234,11 +248,44 @@ impl M1Machine {
         }
     }
 
-    /// STORE[target] <- <REF, value>
-    fn bind(&mut self, target: Address, value: Address) -> Result<(), M1MachineError> {
-        *self.store_mut(target)? = M1Cell::Ref(value);
+    /// one of the cells must be an unbound ref cell
+    fn bind(&mut self, a: Address, b: Address) -> Result<(), M1MachineError> {
+        // *self.store_mut(target)? = M1Cell::Ref(value);
+        let (x, y) = (self.deref(a)?, self.deref(b)?);
+        match (self.store(a)?, self.store(b)?) {
+            (M1Cell::Ref(x), M1Cell::Ref(y)) => {
+                match (x == a, y == b) {
+                    (true, true) | (true, false) => {
+                        *self.store_mut(a)? = M1Cell::Ref(b); // bind b to a
+                    },
+                    (false, true) => {
+                        *self.store_mut(b)? = M1Cell::Ref(a); // bind a to b
+                    },
+                    _ => return Err(M1MachineError::new("Need one unbound REF cell to bind"))
+                }
+                if x == a && y == b {
+
+                }
+            },
+            (M1Cell::Ref(x), _) => {
+                if x == a {
+                    *self.store_mut(a)? = M1Cell::Ref(b); // a is unbound
+                } else {
+                    return Err(M1MachineError::new("Cannot bind to bound REF cell"))
+                }
+            },
+            (_, M1Cell::Ref(y)) => {
+                if y == b {
+                    *self.store_mut(b)? = M1Cell::Ref(a); // b is unbound
+                } else {
+                    return Err(M1MachineError::new("Cannot bind to bound REF cell"))
+                }
+            },
+            _ => return Err(M1MachineError::new("Need one REF cell to bind"))
+        }
         Ok(())
     }
+
 }
 
 
@@ -305,6 +352,8 @@ impl M1Machine {
     fn get_structure(&mut self, sig: FunctionSig, register_id: Address) -> Result<(), M1MachineError> {
         let addr = self.deref(register_id)?;
 
+        self.next_subterm_address = address!(Heap, 1); // from the errata
+
         match self.store(addr)? {
             M1Cell::Ref(_) => {
                 let h = self.heap.add(M1Cell::Str(address!(Heap, self.heap.top() + 1)));
@@ -342,6 +391,7 @@ impl M1Machine {
     /// S <- S + 1;
     /// ```
     fn unify_variable(&mut self, register_id: Address) -> Result<(), M1MachineError> {
+        println!("{:?}", self.next_subterm_address);
         match self.mode {
             M1MachineMode::Read => {
                 *self.register_mut(register_id)? = self.heap(self.next_subterm_address)?;
@@ -378,9 +428,7 @@ impl M1Machine {
         Ok(())
     }
 
-    /// No code here I am scared
-    ///
-    /// I consider this function black magic and do not understand how it works yet
+    // I am not writing out all the WAM code for this
     fn unify(&mut self, a1: Address, a2: Address) -> Result<(), M1MachineError> {
         let mut pdl = Vec::new();
         let mut fail = false;
@@ -389,6 +437,7 @@ impl M1Machine {
         pdl.push(a2);
         
         while !(pdl.is_empty() || fail) {
+            // println!("{:?}", pdl);
             let d1 = self.deref(pdl.pop().unwrap())?;
             let d2 = self.deref(pdl.pop().unwrap())?;
 
@@ -396,7 +445,9 @@ impl M1Machine {
                 let c1 = self.store(d1)?;
                 let c2 = self.store(d2)?;
 
-                if c1.is_ref() || c2.is_ref() { // unify the bindings if they're both a reference cell
+                println!("{:?}, {:?}", c1.to_string(&self.sigs), c2.to_string(&self.sigs));
+
+                if c1.is_ref() || c2.is_ref() { // bind if either are a reference cell
                     self.bind(d1, d2)?;
                 } else {
                     // if we aren't binding the variables, we continue to decend to find out which variables we need to bind
@@ -408,8 +459,10 @@ impl M1Machine {
 
                     let f1 = self.store(v1)?.sig();
                     let f2 = self.store(v2)?.sig();
+
+                    println!("{:?}, {:?}", f1, f2);
                     if f1 == f2 {
-                        for i in 1..f1.arg_count {
+                        for i in 1..=f1.arg_count {
                             pdl.push(v1 + i);
                             pdl.push(v2 + i);
                         }
@@ -533,25 +586,6 @@ mod test {
             M1Cell::Str(address!(Heap, 5))
         ]));
 
-        // assert_eq!(machine.heap, Heap::from_vec(vec![
-        //     M1Cell::Ref(address!(Heap, 0)), // Z
-
-        //     M1Cell::Str(address!(Heap, 2)),
-        //     M1Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }), // h/2
-        //     M1Cell::Ref(address!(Heap, 0)),
-        //     M1Cell::Ref(address!(Heap, 4)),
-
-        //     M1Cell::Str(address!(Heap, 6)),
-        //     M1Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
-        //     M1Cell::Ref(address!(Heap, 4))
-            
-        //     // M1Cell::Str(address!(Heap, 9)),
-        //     // M1Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
-        //     // M1Cell::Ref(address!(Heap, 2)),
-        //     // M1Cell::Str(address!(Heap, 1)),
-        //     // M1Cell::Str(address!(Heap, 5))
-        // ]));
-
 
         assert_eq!(machine.registers, vec![
             M1Cell::Str(address!(Heap, 8)), // x1 - p
@@ -613,6 +647,63 @@ mod test {
     }
 
     #[test]
+    fn test_unification() {
+        let mut machine = M1Machine::new();
+        let init = "M1
+        Registers 20
+        -----------------
+        ";
+        machine.load(&init.replace("    ", ""));
+
+
+        machine.heap = Heap::from_vec(vec![
+            M1Cell::Str(address!(Heap, 1)),
+            M1Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
+            M1Cell::Ref(address!(Heap, 2)), // X
+
+            M1Cell::Str(address!(Heap, 4)),
+            M1Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}), // g/2
+            M1Cell::Ref(address!(Heap, 2)), // X
+            M1Cell::Str(address!(Heap, 7)),
+            M1Cell::Function(FunctionSig{sig_index: 2, arg_count: 0}), // a/0
+
+            M1Cell::Str(address!(Heap, 9)),
+            M1Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
+            M1Cell::Str(address!(Heap, 12)),
+            M1Cell::Ref(address!(Heap, 11)), // Y
+            M1Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}), // b/0
+        ]);
+        machine.sigs = vec!["f".to_string(), "g".to_string(), "a".to_string(), "b".to_string()];
+        let a1 = address!(Heap, 0);
+        let a2 = address!(Heap, 8);
+        let ax = address!(Heap, 2);
+        let ay = address!(Heap, 11);
+        machine.unify(a1, a2).unwrap();
+        machine.print_heap();
+
+        
+
+        match machine.store(machine.deref(ax).unwrap()).unwrap() {
+            M1Cell::Str(addr) => {
+                assert_eq!(machine.store(addr).unwrap(), M1Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}))
+            },
+            _ => assert!(false)
+        };
+
+        match machine.store(machine.deref(ay).unwrap()).unwrap() {
+            M1Cell::Str(addr) => {
+                assert_eq!(machine.store(addr).unwrap(), M1Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}))
+            },
+            _ => {
+                println!("{:?}",machine.store(machine.deref(ay).unwrap()).unwrap());
+                assert!(false)
+            }
+        };
+
+
+    }
+
+    #[test]
     #[ignore = "I am genuinely bamboozeled, I swear the book is wrong here but I can't prove it without checking with David"]
     /// Query: ?-p(Z, h(Z,W), f(W))
     fn test_l1_query_equals_l0_query() {
@@ -649,6 +740,63 @@ mod test {
         machine_two.load(&l1_query.replace("    ", ""));
         _ = machine_two.run(); // will error, see test_l1_query_runs()
 
+
+        // I think that the below is the heap that the m1 query will get, based on doing it by hand
+        // assert_eq!(machine.heap, Heap::from_vec(vec![
+        //     M1Cell::Ref(address!(Heap, 0)), // Z
+
+        //     M1Cell::Str(address!(Heap, 2)),
+        //     M1Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }), // h/2
+        //     M1Cell::Ref(address!(Heap, 0)),
+        //     M1Cell::Ref(address!(Heap, 4)),
+
+        //     M1Cell::Str(address!(Heap, 6)),
+        //     M1Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
+        //     M1Cell::Ref(address!(Heap, 4))
+            
+        //     // M1Cell::Str(address!(Heap, 9)),
+        //     // M1Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
+        //     // M1Cell::Ref(address!(Heap, 2)),
+        //     // M1Cell::Str(address!(Heap, 1)),
+        //     // M1Cell::Str(address!(Heap, 5))
+        // ]));
+
         assert_eq!(machine_one.heap, machine_two.heap)
+    }
+
+
+    #[test]
+    fn test_query_binding() {
+        let mut machine = M1Machine::new();
+        let query = "M1
+        Registers 8
+        -----------------
+        PutVar x4,a1
+        PutStruct h/2,a2
+        SetVal x4
+        SetVar x5
+        PutStruct f/1,A3
+        SetVal x5
+        Call p/3
+
+        p/3 : GetStruct f/1,a1
+        UnifyVar x4
+        GetStruct h/2,a2
+        UnifyVar x5
+        UnifyVar x6
+        GetVal x5,a3
+        GetStruct f/1,x6
+        UnifyVar x7
+        GetStruct a/0,x7
+        Proceed
+        ";
+        machine.load(&query.replace("    ", ""));
+        _ = machine.run();
+
+        // println!("{:?}", machine.heap);
+        // println!("{:?}", machine.registers);
+        machine.print_heap();
+        machine.print_registers();
+        assert!(false)
     }
 }
