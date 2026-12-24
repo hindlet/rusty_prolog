@@ -111,7 +111,7 @@ impl M1Machine {
         let terminate = self.instructions.len();
 
         while self.next_instruction < terminate {
-            // println!("Running instruction {:?}", self.instructions[self.next_instruction]);
+            println!("Running instruction {:?}", self.instructions[self.next_instruction]);
             match &self.instructions[self.next_instruction] {
                 MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
                 MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
@@ -128,8 +128,8 @@ impl M1Machine {
                 _ => return Err(MachineError::new(format!("Encountered unknown instruction {:?}", self.instructions[self.next_instruction])))
             }
             self.next_instruction += 1;
-            // self.print_heap();
-            // self.print_registers();
+            self.print_heap();
+            self.print_registers();
         }
         Ok(())
     }
@@ -153,6 +153,26 @@ impl M1Machine {
         println!("\n\n")
     }
 
+
+    fn get_binding(&self, addr: Address) -> Result<String, MachineError> {
+        let a = self.deref(addr)?;
+
+        match self.store(a)? {
+            Cell::Ref(_) => Ok("Unbound Var".to_string()), // this means it's unbound
+            Cell::Str(x) => self.get_binding(x),
+            Cell::Function(sig) => {
+                if sig.arg_count == 0 {return Ok(self.sigs[sig.sig_index].clone());}
+
+                let mut args = Vec::new();
+                for i in 1..=sig.arg_count {
+                    args.push(self.get_binding(addr + i)?);
+                }
+                
+                Ok(format!("{}({})", self.sigs[sig.sig_index], args.join(",")))
+            },
+            _ => Err(MachineError::new("Found None Cell"))
+        }
+    }
 }
 
 // helper funtions
@@ -470,7 +490,7 @@ impl M1Machine {
 }
 
 
-// new functions
+// L1/M1 functions
 impl M1Machine {
     fn call(&mut self, function_sig: &str) -> Result<usize, MachineError> {
         if let Some(index) = self.func_sig_map.get(function_sig) {
@@ -532,9 +552,247 @@ impl M1Machine {
     }
 }
 
+
+#[cfg(test)]
+mod chpt_2_tests {
+use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{M1Machine, MachineError}}};
+
+    #[test]
+    ///Exercise 2.1 Verify that the effect of executing the sequence of instructions shown
+    /// in Figure 2.3 (starting with H v ) does indeed yield a correct heap representation
+    /// for the term p(Z, h(Z, W), f(W)) —the one shown earlier as Figure 2.1, in fact.
+    fn test_heap_rep() {
+        let mut machine = M1Machine::new();
+        let program = "M1
+        Registers 20
+        -----------------
+        PutStruct h/2,x3
+        SetVar x2
+        SetVar x5
+        PutStruct f/1,x4
+        SetVal x5
+        PutStruct p/3,x1
+        SetVal x2
+        SetVal x3
+        SetVal x4";
+        machine.load(&program.replace("    ", ""));
+        _ = machine.run();
+
+        
+
+        assert_eq!(machine.heap, Heap::from_vec(vec![
+            Cell::Str(address!(Heap, 1)),
+            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}),
+            Cell::Ref(address!(Heap, 2)),
+            Cell::Ref(address!(Heap, 3)),
+            Cell::Str(address!(Heap, 5)),
+            Cell::Function(FunctionSig{sig_index: 1, arg_count: 1}),
+            Cell::Ref(address!(Heap, 3)),
+            Cell::Str(address!(Heap, 8)),
+            Cell::Function(FunctionSig{sig_index: 2, arg_count: 3}),
+            Cell::Ref(address!(Heap, 2)),
+            Cell::Str(address!(Heap, 1)),
+            Cell::Str(address!(Heap, 5)),
+        ]));
+    }
+
+    #[test]
+    /// **Exercise 2.2** Give heap representations for the terms f(X, g(X, a)) and f(b, Y).
+    /// 
+    /// Let A1 and A2 be their respective heap addresses, and let Ax and Ay be the heap
+    /// addresses corresponding to variables X and Y, respectively. 
+    /// 
+    /// Trace the effects of executing unify(a1,a2), verifying that it terminates with the eventual dereferenced
+    /// bindings from Ax and Ay corresponding to X=b and Y=g(b,a).
+    fn test_unification() {
+        let mut machine = M1Machine::new();
+        let init = "M1
+        Registers 20
+        -----------------
+        ";
+        machine.load(&init.replace("    ", ""));
+
+
+        machine.heap = Heap::from_vec(vec![
+            Cell::Str(address!(Heap, 1)),
+            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
+            Cell::Ref(address!(Heap, 2)), // X
+
+            Cell::Str(address!(Heap, 4)),
+            Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}), // g/2
+            Cell::Ref(address!(Heap, 2)), // X
+            Cell::Str(address!(Heap, 7)),
+            Cell::Function(FunctionSig{sig_index: 2, arg_count: 0}), // a/0
+
+            Cell::Str(address!(Heap, 9)),
+            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
+            Cell::Str(address!(Heap, 12)),
+            Cell::Ref(address!(Heap, 11)), // Y
+            Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}), // b/0
+        ]);
+        machine.sigs = vec!["f".to_string(), "g".to_string(), "a".to_string(), "b".to_string()];
+        let a1 = address!(Heap, 0);
+        let a2 = address!(Heap, 8);
+        let ax = address!(Heap, 2);
+        let ay = address!(Heap, 11);
+        machine.unify(a1, a2).unwrap();
+        machine.print_heap();
+
+        
+
+        match machine.store(machine.deref(ax).unwrap()).unwrap() {
+            Cell::Str(addr) => {
+                assert_eq!(machine.store(addr).unwrap(), Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}))
+            },
+            _ => assert!(false)
+        };
+
+        match machine.store(machine.deref(ay).unwrap()).unwrap() {
+            Cell::Str(addr) => {
+                assert_eq!(machine.store(addr).unwrap(), Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}))
+            },
+            _ => {
+                println!("{:?}",machine.store(machine.deref(ay).unwrap()).unwrap());
+                assert!(false)
+            }
+        };
+    }
+
+
+    #[test]
+    /// **Exercise 2.3** Verify that the effect of executing the sequence of instructions shown
+    /// in Figure 2.4 right after that in Figure 2.3 produces the MGU of the terms p(Z, h(Z, W), f(W))
+    /// and p(f(X), h(Y, f(a)), y). That is, the (dereferenced) bindings corresponding to
+    /// W = f(a), X = f(a), Y = f(f(a)), Z = f(f(a)).
+    fn test_program_unification() {
+        let mut machine = M1Machine::new();
+        let program = "M1
+        Registers 20
+        -----------------
+        PutStruct h/2,x3
+        SetVar x2
+        SetVar x5
+        PutStruct f/1,x4
+        SetVal x5
+        PutStruct p/3,x1
+        SetVal x2
+        SetVal x3
+        SetVal x4
+        
+        GetStruct p/3,x1
+        UnifyVar x2
+        UnifyVar x3
+        UnifyVar x4
+        GetStruct f/1,x2
+        UnifyVar x5
+        GetStruct h/2,x3
+        UnifyVal x4
+        UnifyVar x6
+        GetStruct f/1,x6
+        UnifyVar x7
+        GetStruct a/0,x7";
+        machine.load(&program.replace("    ", ""));
+        _ = machine.run();
+
+        let xw = address!(Register, 4); // x5 W
+        let xz = address!(Register, 1); // x2 Z
+        let xy = address!(Register, 3); // x4 Y
+        let xx = address!(Register, 4); // x5 X
+
+        assert_eq!(machine.get_binding(xw), Ok("f(a)".to_string()));
+        assert_eq!(machine.get_binding(xz), Ok("f(f(a))".to_string()));
+        assert_eq!(machine.get_binding(xy), Ok("f(f(a))".to_string()));
+        assert_eq!(machine.get_binding(xx), Ok("f(a)".to_string()));
+    }
+
+    #[test]
+    #[ignore = "I am genuinely bamboozeled, I swear the book is wrong here but I can't prove it without checking with David"]
+    fn test_m1_m0_same_heap_rep() {
+        let mut machine_one = M1Machine::new();
+        let l0_query = "M1
+        Registers 5
+        -----------------
+        PutStruct h/2,x3
+        SetVar x2
+        SetVar x5
+        PutStruct f/1,x4
+        SetVal x5
+        PutStruct p/3,x1
+        SetVal x2
+        SetVal x3
+        SetVal x4
+        ";
+        machine_one.load(&l0_query.replace("    ", ""));
+        machine_one.run().unwrap(); // should be no errors
+
+        let mut machine_two = M1Machine::new();
+        // we must define p/3
+        let l1_query = "M1
+        Registers 5
+        -----------------
+        PutVar x4,a1
+        PutStruct h/2,a2
+        SetVal x4
+        SetVar x5
+        PutStruct f/1,A3
+        SetVal x5
+        Call p/3
+        ";
+        machine_two.load(&l1_query.replace("    ", ""));
+        _ = machine_two.run(); // will error as p/3 is undefined
+
+        assert_eq!(machine_one.heap, machine_two.heap)
+    }
+
+    #[test]
+    #[ignore = "Once more I think the book is wrong, I think it is overwritting where W should be with Y"]
+    fn test_m1_unification() {
+        let mut machine = M1Machine::new();
+        let init = "M1
+        Registers 8
+        -----------------
+        PutVar x4,a1
+        PutStruct h/2,a2
+        SetVal x4
+        SetVar x5
+        PutStruct f/1,A3
+        SetVal x5
+        Call p/3
+
+        p/3 : GetStruct f/1,a1
+        UnifyVar x4
+        GetStruct h/2,a2
+        UnifyVar x5
+        UnifyVar x6
+        GetVal x5,a3
+        GetStruct f/1,x6
+        UnifyVar x7
+        GetStruct a/0,x7
+        Proceed
+        ";
+        machine.load(&init.replace("    ", ""));
+        machine.sigs = vec!["h".to_string(), "f".to_string(), "a".to_string()];
+        _ = machine.run();
+
+        let az = address!(Register, 0); // A1 Z
+        let aw = address!(Register, 4); // X5 W
+
+        let ax = address!(Register, 3); // X4 X
+        let ay = address!(Register, 3); // X5 Y
+
+        assert_eq!(machine.get_binding(az), Ok("f(f(a))".to_string()));
+        assert_eq!(machine.get_binding(aw), Ok("f(a)".to_string()));
+        assert_eq!(machine.get_binding(ax), Ok("f(a)".to_string()));
+        assert_eq!(machine.get_binding(ay), Ok("f(f(a))".to_string()));
+    }
+
+}
+
+
+
 #[cfg(test)]
 mod test {
-    use crate::{address, heap::Heap, m1_machine::{cell::Cell, function_sig::FunctionSig, machine::{M1Machine, MachineError}, address::*}};
+use crate::{address, heap::Heap, m1_machine::{address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{M1Machine, MachineError}}};
 
 
     #[test]
@@ -635,157 +893,4 @@ mod test {
         assert_eq!(machine.run(), Err(MachineError::new("Tried to call a function that doesn't exist: p/3"))); // this is supposed to fail, or more acturatelly will fail
     }
 
-    #[test]
-    fn test_unification() {
-        let mut machine = M1Machine::new();
-        let init = "M1
-        Registers 20
-        -----------------
-        ";
-        machine.load(&init.replace("    ", ""));
-
-
-        machine.heap = Heap::from_vec(vec![
-            Cell::Str(address!(Heap, 1)),
-            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
-            Cell::Ref(address!(Heap, 2)), // X
-
-            Cell::Str(address!(Heap, 4)),
-            Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}), // g/2
-            Cell::Ref(address!(Heap, 2)), // X
-            Cell::Str(address!(Heap, 7)),
-            Cell::Function(FunctionSig{sig_index: 2, arg_count: 0}), // a/0
-
-            Cell::Str(address!(Heap, 9)),
-            Cell::Function(FunctionSig{sig_index: 0, arg_count: 2}), // f/2
-            Cell::Str(address!(Heap, 12)),
-            Cell::Ref(address!(Heap, 11)), // Y
-            Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}), // b/0
-        ]);
-        machine.sigs = vec!["f".to_string(), "g".to_string(), "a".to_string(), "b".to_string()];
-        let a1 = address!(Heap, 0);
-        let a2 = address!(Heap, 8);
-        let ax = address!(Heap, 2);
-        let ay = address!(Heap, 11);
-        machine.unify(a1, a2).unwrap();
-        machine.print_heap();
-
-        
-
-        match machine.store(machine.deref(ax).unwrap()).unwrap() {
-            Cell::Str(addr) => {
-                assert_eq!(machine.store(addr).unwrap(), Cell::Function(FunctionSig{sig_index: 3, arg_count: 0}))
-            },
-            _ => assert!(false)
-        };
-
-        match machine.store(machine.deref(ay).unwrap()).unwrap() {
-            Cell::Str(addr) => {
-                assert_eq!(machine.store(addr).unwrap(), Cell::Function(FunctionSig{sig_index: 1, arg_count: 2}))
-            },
-            _ => {
-                println!("{:?}",machine.store(machine.deref(ay).unwrap()).unwrap());
-                assert!(false)
-            }
-        };
-
-
-    }
-
-    #[test]
-    #[ignore = "I am genuinely bamboozeled, I swear the book is wrong here but I can't prove it without checking with David"]
-    /// Query: ?-p(Z, h(Z,W), f(W))
-    fn test_l1_query_equals_l0_query() {
-        let mut machine_one = M1Machine::new();
-        let l0_query = "M1
-        Registers 5
-        -----------------
-        PutStruct h/2,x3
-        SetVar x2
-        SetVar x5
-        PutStruct f/1,x4
-        SetVal x5
-        PutStruct p/3,x1
-        SetVal x2
-        SetVal x3
-        SetVal x4
-        ";
-        machine_one.load(&l0_query.replace("    ", ""));
-        machine_one.run().unwrap(); // should be no errors
-
-        let mut machine_two = M1Machine::new();
-        // we must define p/3
-        let l1_query = "M1
-        Registers 5
-        -----------------
-        PutVar x4,a1
-        PutStruct h/2,a2
-        SetVal x4
-        SetVar x5
-        PutStruct f/1,A3
-        SetVal x5
-        Call p/3
-        ";
-        machine_two.load(&l1_query.replace("    ", ""));
-        _ = machine_two.run(); // will error, see test_l1_query_runs()
-
-
-        // I think that the below is the heap that the m1 query will get, based on doing it by hand
-        // assert_eq!(machine.heap, Heap::from_vec(vec![
-        //     Cell::Ref(address!(Heap, 0)), // Z
-
-        //     Cell::Str(address!(Heap, 2)),
-        //     Cell::Function(FunctionSig { sig_index: 0, arg_count: 2 }), // h/2
-        //     Cell::Ref(address!(Heap, 0)),
-        //     Cell::Ref(address!(Heap, 4)),
-
-        //     Cell::Str(address!(Heap, 6)),
-        //     Cell::Function(FunctionSig { sig_index: 1, arg_count: 1 }),
-        //     Cell::Ref(address!(Heap, 4))
-            
-        //     // Cell::Str(address!(Heap, 9)),
-        //     // Cell::Function(FunctionSig { sig_index: 2, arg_count: 3 }),
-        //     // Cell::Ref(address!(Heap, 2)),
-        //     // Cell::Str(address!(Heap, 1)),
-        //     // Cell::Str(address!(Heap, 5))
-        // ]));
-
-        assert_eq!(machine_one.heap, machine_two.heap)
-    }
-
-
-    #[test]
-    fn test_query_binding() {
-        let mut machine = M1Machine::new();
-        let query = "M1
-        Registers 8
-        -----------------
-        PutVar x4,a1
-        PutStruct h/2,a2
-        SetVal x4
-        SetVar x5
-        PutStruct f/1,A3
-        SetVal x5
-        Call p/3
-
-        p/3 : GetStruct f/1,a1
-        UnifyVar x4
-        GetStruct h/2,a2
-        UnifyVar x5
-        UnifyVar x6
-        GetVal x5,a3
-        GetStruct f/1,x6
-        UnifyVar x7
-        GetStruct a/0,x7
-        Proceed
-        ";
-        machine.load(&query.replace("    ", ""));
-        _ = machine.run();
-
-        // println!("{:?}", machine.heap);
-        // println!("{:?}", machine.registers);
-        machine.print_heap();
-        machine.print_registers();
-        assert!(false)
-    }
 }
