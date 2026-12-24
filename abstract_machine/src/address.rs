@@ -36,7 +36,7 @@ pub struct Address {
 pub enum AddressType {
     Heap,
     Register,
-    // Argument
+    Stack
 }
 
 
@@ -47,6 +47,7 @@ impl Address {
             'X' | 'x' => (AddressType::Register, false),
             'A' | 'a' => (AddressType::Register, true),
             'H' | 'h' => (AddressType::Heap, false),
+            'Y' | 'y' => (AddressType::Stack, false),
             _ => panic!("Unknown address type for {}", s) // could add proper error type here
         };
 
@@ -61,7 +62,8 @@ impl Address {
     pub fn to_string(&self) -> String {
         let char = match self.addr_type {
             AddressType::Heap => "H",
-            AddressType::Register => "X"
+            AddressType::Register => "X",
+            AddressType::Stack => "Y",
         };
         format!("{}{}", char, self.val)
     }

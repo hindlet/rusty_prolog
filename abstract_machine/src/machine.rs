@@ -7,8 +7,25 @@ use crate::cell::Cell;
 use crate::function_sig::FunctionSig;
 use crate::heap::Heap;
 use crate::machine_instruction::MachineInstruction;
-use crate::stack::Stack;
 
+
+pub struct StackEnvironment {
+    continuation_environment: usize,
+    continuation_point: usize,
+    permenant_var_count: usize,
+    permenant_vars: Vec<Cell>
+}
+
+impl Default for StackEnvironment {
+    fn default() -> Self {
+        StackEnvironment {
+            continuation_environment: 0,
+            continuation_point: 0,
+            permenant_var_count: 0,
+            permenant_vars: Vec::new()
+        }
+    }
+}
 
 
 pub struct Machine {
@@ -24,8 +41,9 @@ pub struct Machine {
     next_subterm_address: Address,
     next_instruction: usize, // P - the register in which we store the next instruction to execute
     return_instruction: usize, // CP - the register in which we store the instruction to return to after we call a fact
+    latest_environment: usize, // E - the register we use for keeping track of the current latest environment, less important here than in the book due to my stack stucture
 
-    stack: Stack,
+    stack: Vec<StackEnvironment>,
 
     mode: MachineMode
 }
@@ -57,7 +75,8 @@ impl Machine {
             func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
             next_instruction: 0,
-            stack: Stack::new(),
+            latest_environment: 0,
+            stack: vec![StackEnvironment::default()],
             return_instruction: 0,
             mode: MachineMode::Read
         }
@@ -100,12 +119,6 @@ impl Machine {
             self.registers.push(Cell::None);
         }
 
-        if lines.remove(0) != "-----------------" {
-            panic!("Missing header information seperator")
-        }
-
-        
-
         // need to process function name map
         let (instructions, func_sigs, func_sig_map) = MachineInstruction::text_to_instructions(lines);
         self.instructions = instructions;
@@ -113,31 +126,44 @@ impl Machine {
         self.func_sig_map = func_sig_map;
     }
 
-    fn run(&mut self) -> Result<(), MachineError>{
+    fn run(&mut self) -> Result<(), MachineError> {
         let terminate = self.instructions.len();
 
-        while self.next_instruction < terminate {
-            println!("Running instruction {:?}", self.instructions[self.next_instruction]);
-            match &self.instructions[self.next_instruction] {
-                MachineInstruction::PutStruct(sig, reg) => self.put_structure(*sig, *reg)?,
-                MachineInstruction::SetVar(reg) => self.set_variable(*reg)?,
-                MachineInstruction::SetVal(reg) => self.set_value(*reg)?,
-                MachineInstruction::GetStruct(sig, reg) => self.get_structure(*sig, *reg)?,
-                MachineInstruction::UnifyVar(reg) => self.unify_variable(*reg)?,
-                MachineInstruction::UnifyVal(reg) => self.unify_value(*reg)?,
-                MachineInstruction::Call(func_sig) => self.next_instruction = self.call(&func_sig.clone())?,
-                MachineInstruction::PutVar(reg, arg) => self.put_variable(*reg, *arg)?,
-                MachineInstruction::PutVal(reg, arg) => self.put_value(*reg, *arg)?,
-                MachineInstruction::GetVar(reg, arg) => self.get_variable(*reg, *arg)?,
-                MachineInstruction::GetVal(reg, arg) => self.get_value(*reg, *arg)?,
+        println!("Running");
 
-                _ => return Err(MachineError::new(format!("Encountered unknown instruction {:?}", self.instructions[self.next_instruction])))
-            }
+        while self.next_instruction < terminate {
+            let instruction = self.instructions[self.next_instruction].clone();
+            println!("Running instruction {:?}", instruction);
             self.next_instruction += 1;
-            self.print_heap();
-            self.print_registers();
+            match instruction {
+                MachineInstruction::PutStruct(sig, reg) => self.put_structure(sig, reg)?,
+                MachineInstruction::SetVar(reg) => self.set_variable(reg)?,
+                MachineInstruction::SetVal(reg) => self.set_value(reg)?,
+                MachineInstruction::GetStruct(sig, reg) => self.get_structure(sig, reg)?,
+                MachineInstruction::UnifyVar(reg) => self.unify_variable(reg)?,
+                MachineInstruction::UnifyVal(reg) => self.unify_value(reg)?,
+                MachineInstruction::Call(func_sig) => self.next_instruction = self.call(&func_sig)?,
+                MachineInstruction::PutVar(reg, arg) => self.put_variable(reg, arg)?,
+                MachineInstruction::PutVal(reg, arg) => self.put_value(reg, arg)?,
+                MachineInstruction::GetVar(reg, arg) => self.get_variable(reg, arg)?,
+                MachineInstruction::GetVal(reg, arg) => self.get_value(reg, arg)?,
+                MachineInstruction::Allocate(var_count) => self.allocate(var_count),
+                MachineInstruction::Deallocate => self.deallocate(),
+                MachineInstruction::Proceed => self.proceed(),
+
+                _ => return Err(MachineError::new(format!("Encountered unknown instruction {:?}", instruction)))
+            }
+            // self.print_heap();
+            // self.print_registers();
         }
         Ok(())
+    }
+
+    fn run_main(&mut self) -> Result<(), MachineError> {
+        if let Some(main) = self.func_sig_map.get("main") {
+            self.next_instruction = *main;
+            self.run()
+        } else {Err(MachineError::new("Program did not include main function"))}
     }
 
     
@@ -236,6 +262,12 @@ impl Machine {
             AddressType::Heap => {
                 Ok(self.heap[addr.val])
             },
+            AddressType::Stack => {
+                if addr.val > self.stack[self.latest_environment].permenant_var_count {
+                    return Err(MachineError::new("Attempted to get stack cell out of index"));
+                }
+                Ok(self.stack[self.latest_environment].permenant_vars[addr.val])
+            }
         }
     }
 
@@ -250,6 +282,12 @@ impl Machine {
             AddressType::Heap => {
                 Ok(&mut self.heap[addr.val])
             },
+            AddressType::Stack => {
+                if addr.val > self.stack[self.latest_environment].permenant_var_count {
+                    return Err(MachineError::new("Attempted to get stack cell out of index"));
+                }
+                Ok(&mut self.stack[self.latest_environment].permenant_vars[addr.val])
+            }
         }
     }
 
@@ -501,7 +539,7 @@ impl Machine {
     fn call(&mut self, function_sig: &str) -> Result<usize, MachineError> {
         if let Some(index) = self.func_sig_map.get(function_sig) {
             if *index < self.instructions.len() {
-                self.return_instruction = self.next_instruction + 1; // currently instruction_size(_) is always 1 since we store them as enums
+                self.return_instruction = self.next_instruction; // currently instruction_size(_) is always 1 since we store them as enums
                 return Ok(*index);
             }
             return Err(MachineError::new("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
@@ -521,10 +559,26 @@ impl Machine {
     /// Ai <- HEAP[H];
     /// H <- H+1;
     /// ```
+    /// Or for stack:
+    /// ```
+    /// STACK[E][n] <- <REF, n>;
+    /// Ai <- STACK[E][n];
+    /// ```
     fn put_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
-        let cell = Cell::Ref(address!(Heap, self.heap.top()));
-        self.heap.add(cell);
-        *self.register_mut(register_id)? = cell;
+        
+        let cell = if register_id.addr_type == AddressType::Register {
+            // put on heap
+            let cell = Cell::Ref(address!(Heap, self.heap.top()));
+            self.heap.add(cell);
+            *self.register_mut(register_id)? = cell;
+            cell
+        } else {
+            // put on stack
+            let cell = Cell::Ref(address!(Stack, register_id.val));
+            *self.store_mut(register_id)? = cell;
+            cell
+        };
+        
         *self.register_mut(argument_reg_id)? = cell;
         Ok(())
     }
@@ -532,20 +586,20 @@ impl Machine {
     /// Code from the WAM book:
     /// 
     ///```
-    /// Ai <- Xn
+    /// Ai <- store(a)
     /// ```
-    fn put_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
-        *self.register_mut(argument_reg_id)? = self.register(register_id)?;
+    fn put_value(&mut self, source: Address, argument_reg_id: Address) -> Result<(), MachineError> {
+        *self.register_mut(argument_reg_id)? = self.store(source)?;
         Ok(())
     }
 
     /// Code from the WAM book:
     /// 
     ///```
-    /// Xn <- Ai
+    /// Store(a) <- Ai
     /// ```
     fn get_variable(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
-        *self.register_mut(register_id)? = self.register(argument_reg_id)?;
+        *self.store_mut(register_id)? = self.register(argument_reg_id)?;
         Ok(())
     }
 
@@ -560,9 +614,38 @@ impl Machine {
 }
 
 
-// L2/M2
+// L2/M2 functions
 impl Machine {
 
+    fn allocate(&mut self, var_count: usize) {
+        let permenant_vars = {
+            let mut vars = Vec::with_capacity(var_count);
+            for _ in 0..var_count {
+                vars.push(Cell::None);
+            }
+            vars
+        };
+
+        let new_stack = StackEnvironment {
+            continuation_environment: self.latest_environment,
+            continuation_point: self.return_instruction,
+            permenant_var_count: var_count,
+            permenant_vars
+        };
+
+        self.latest_environment += 1;
+
+        if self.latest_environment >= self.stack.len() {
+            self.stack.push(new_stack);
+        } else {
+            self.stack[self.latest_environment] = new_stack;
+        }
+    }
+
+    fn deallocate(&mut self) {
+        self.next_instruction = self.stack[self.latest_environment].continuation_point; // we add one after instruction execution
+        self.latest_environment = self.stack[self.latest_environment].continuation_environment;
+    }
 }
 
 
@@ -801,6 +884,53 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
 
 }
 
+
+
+#[cfg(test)]
+mod chpt_3_tests {
+use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, function_sig::FunctionSig, machine::{Machine, MachineError}};
+
+
+    #[test]
+    fn test_m2_code_does_not_crash() {
+        let mut machine = Machine::new();
+        let program = "M1
+        Registers 5
+        -----
+        p/2 : Allocate 2
+        GetVar x3,a1 -- (X
+        GetVar y1,a2 -- Y) :-
+        PutVal x3,a1 -- q(X
+        PutVar y2,a2 -- Z),
+        Call q/2
+        PutVal y2,a1
+        PutVal y1,a2
+        Call r/2
+        Deallocate
+        
+        q/2 : GetStruct a/0,a1 
+        GetStruct b/0,a2
+        Proceed
+        
+        r/2 : GetStruct b/0,a1
+        GetStruct c/0,a2
+        Proceed
+        
+        main : PutVar x4,a1 -- ?-p(U
+        PutVar x5,a2 -- V
+        Call p/2 -- ).
+        ";
+        machine.load(&program.replace("    ", ""));
+        assert_eq!(machine.run_main(), Ok(()));
+
+        let xu = address!(Heap, 0);
+        let xv = address!(Heap, 1);
+
+        assert_eq!(machine.get_binding(xu), Ok("a".to_string()));
+        assert_eq!(machine.get_binding(xv), Ok("c".to_string()));
+
+    }
+}
 
 
 #[cfg(test)]

@@ -70,7 +70,7 @@ impl MachineInstruction {
             let instruction = {
                 let parts: Vec<&str> = instruction_line_removed_comments[0].split(":").collect();
                 if parts.len() == 2 {
-                    function_sig_map.insert(parts[0].to_string(), i);
+                    function_sig_map.insert(parts[0].replace(" ", ""), instructions.len());
                     parts[1]
                 } else {parts[0]}
             };
