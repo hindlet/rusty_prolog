@@ -22,6 +22,7 @@ pub struct Machine {
 
     next_subterm_address: Address,
     next_instruction: usize, // P - the register in which we store the next instruction to execute
+    return_instruction: usize, // CP - the register in which we store the instruction to return to after we call a fact
 
     mode: MachineMode
 }
@@ -53,6 +54,7 @@ impl Machine {
             func_sig_map: HashMap::new(),
             next_subterm_address: address!(Register, 0),
             next_instruction: 0,
+            return_instruction: 0,
             mode: MachineMode::Read
         }
     }
@@ -495,6 +497,7 @@ impl Machine {
     fn call(&mut self, function_sig: &str) -> Result<usize, MachineError> {
         if let Some(index) = self.func_sig_map.get(function_sig) {
             if *index < self.instructions.len() {
+                self.return_instruction = self.next_instruction + 1; // currently instruction_size(_) is always 1 since we store them as enums
                 return Ok(*index);
             }
             return Err(MachineError::new("Function index is out of bounds")); // this shouldn't happen but fortune favours the prepared
@@ -503,7 +506,7 @@ impl Machine {
     }
 
     fn proceed(&mut self) {
-        // does nothing :)
+        self.next_instruction = self.return_instruction;
     }
 
     /// Code from the WAM book:
@@ -550,6 +553,12 @@ impl Machine {
     fn get_value(&mut self, register_id: Address, argument_reg_id: Address) -> Result<(), MachineError> {
         self.unify(register_id, argument_reg_id)
     }
+}
+
+
+// L2/M2
+impl Machine {
+
 }
 
 
