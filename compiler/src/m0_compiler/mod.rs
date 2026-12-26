@@ -38,7 +38,7 @@ impl Display for M0Instruction {
 
 #[cfg(test)]
 mod tests {
-    use crate::{m0_compiler::{M0Parser, compiler::M0Compiler, parser::{M0Argument, M0ParseTree}}, sanitise_program_string};
+    use crate::{m0_compiler::{M0Parser, compiler::M0Compiler, parser::{M0Argument, M0ParseTree, M0ParserError}}, sanitise_program_string};
 
 
     #[test]
@@ -80,9 +80,21 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Need to write"]
     fn test_m0_parsing_errors() {
-
+        for (code, error) in vec![
+            ("-p(Z, h(Z, W), f(W)). p(f(X), h(Y, f(a)), Y).", M0ParserError::new("Code must start with ?-")),
+            ("?p(Z, h(Z, W), f(W)). p(f(X), h(Y, f(a)), Y).", M0ParserError::new("Code must start with ?-")),
+            ("?-(Z, h(Z, W), f(W)). p(f(X), h(Y, f(a)), Y).", M0ParserError::new("Missing query identifier")),
+            ("?-p(Z, h(Z, W), f(W)) p(f(X), h(Y, f(a)), Y).", M0ParserError::new("Query definition must end with .")),
+            ("?-p(Z, h(Z, W), f(W)). (f(X), h(Y, f(a)), Y).", M0ParserError::new("Missing program identifier")),
+            ("?-p(Z, h(Z, W), f(W)). b(f(X), h(Y, f(a)), Y).", M0ParserError::new("Query and program identifiers must match, found p and b")),
+            ("?-p(Z, h(Z, W), f(W)). p(f(X), h(Y, f(a)), Y)", M0ParserError::new("No tokens remaining")),
+            ("?-p(Z, h(Z, W), f(W)). p(f(X), h(Y, f(a)), Y) MORETEXT", M0ParserError::new("Program definition must end with .")),
+            ("?-p(Z, h(Z, W), f(W)). p(f(X), h(Y, f(a))).", M0ParserError::new("Query and Program must have same number of arguments")),
+        ] {
+            let mut parser = M0Parser::new(code);
+            assert_eq!(parser.parse(), Err(error))
+        }
     }
 
 
