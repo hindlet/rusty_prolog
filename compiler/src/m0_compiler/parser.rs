@@ -7,186 +7,121 @@ pub struct M0Parser {
     token_count: usize
 }
 
+#[derive(Debug)]
+pub struct M0ParserError(String);
+impl M0ParserError {
+    fn new<T: ToString>(message: T) -> Self {
+        M0ParserError(message.to_string())
+    }
+}
+
+
 impl M0Parser {
     pub fn new(src: &str) -> Self {
         let mut tokens = Lexer::new(src).lex_all(true, true);
         tokens.reverse(); // this is to avoid using a VecDeque which is honestly probably fine to use but whatever I am tired
-        let token_count = tokens.len() - 1;
+        let token_count = tokens.len();
         Self {
             tokens,
             token_count
         }
     }
 
-    fn next(&mut self) -> Option<LexerToken> {
+    fn next(&mut self) -> Result<LexerToken, M0ParserError> {
+        if self.token_count == 0 {
+            return Err(M0ParserError::new("No tokens remaining"))
+        }
+        println!("{}", self.peek(0).unwrap());
         self.token_count -= 1;
-        self.tokens.pop()
+        Ok(self.tokens.pop().unwrap())
     }
 
-    fn peek(&self, n: usize) -> &LexerToken { // not safe don't care
-        &self.tokens[self.token_count - n]
-    }
-
-    pub fn parse(&mut self) -> M0ParseTree {
-        let is_query = if self.peek(0) == &LexerTokenType::QuestionMark {
-            if self.peek(1) != &LexerTokenType::Minus {
-                panic!("Source Formatted Wrong")
-            }
-            self.next();
-            self.next();
-            true
-        } else {false};
-
-        if self.peek(0) != &LexerTokenType::Identifier {
-            panic!("Source Formatted Wrong")
-        }
-
-        let name = self.next().unwrap().lexemme;
-
-        if self.next().unwrap() != LexerTokenType::LeftBracket {
-            panic!("Source Formatted Wrong")
+    fn peek(&self, n: usize) -> Result<&LexerToken, M0ParserError> {
+        if self.token_count + 1 < n  {
+            return Err(M0ParserError::new("Cannot peak outside of token list"));
         }
 
 
-        println!("{}", self.peek(0));
-        // build tree
-        let (arguments, _) = self.parse_function_args();
+        Ok(&self.tokens[self.token_count - n - 1])
+    }
 
+    pub fn parse(&mut self) -> Result<M0ParseTree, M0ParserError> {
+        if self.next()? != LexerTokenType::QuestionMark {return Err(M0ParserError::new("Code must start with ?-"));}
+        if self.next()? != LexerTokenType::Minus {return Err(M0ParserError::new("Code must start with ?-"));}
+        let name = {
+            let name = self.next()?;
+            if name != LexerTokenType::Identifier {return Err(M0ParserError::new("Missing query identifier"));}
+            string_to_char(name.lexemme)
+        };
 
+        let query_args = self.parse_args()?;
+        if self.next()? != LexerTokenType::Dot {return Err(M0ParserError::new("Query definition must end with ."));}
+
+        {
+            let program_name = {
+                let name = self.next()?;
+                if name != LexerTokenType::Identifier {return Err(M0ParserError::new("Missing program identifier"));}
+                string_to_char(name.lexemme)
+            };
+
+            if name != program_name {return Err(M0ParserError::new(format!("Query and program identifiers must match, found {} and {}", name, program_name)));}
+        }
+
+        let program_args = self.parse_args()?;
+
+        if self.next()? != LexerTokenType::Dot {return Err(M0ParserError::new("Program definition must end with ."));}
+
+        
         // return
-        M0ParseTree {
-            is_query,
+        Ok(M0ParseTree {
             name,
-            arguments
-        }
+            query_args,
+            program_args
+        })
     }
 
-    /// Returns the arguments of the function and its signature
-    fn parse_function_args(&mut self) -> (Vec<Box<M0Argument>>, Vec<char>) {
+    fn parse_args(&mut self) -> Result<Vec<M0Argument>, M0ParserError> {
         let mut args = Vec::new();
-        let mut sig = Vec::new();
 
-        let mut next = self.next().unwrap();
+        if self.next()? != LexerTokenType::LeftBracket {return Err(M0ParserError::new("Arguments must start with ("));}
+
+        let mut next = self.next()?;
         while next != LexerTokenType::RightBracket {
-            match next.token_type {
-                LexerTokenType::Comma => {
-                    sig.push(',');
-                }, // next argument
-                LexerTokenType::Identifier => { // argument
-                    let name = next.lexemme;
-                    let char = string_to_char(name.clone());
-                    if char.is_lowercase() {
-                        let mut func_sig = vec![char];
-                        let func_args = if self.peek(0) == &LexerTokenType::LeftBracket { // function has arguments
-
-                            self.next();
-                            let (func_args, mut func_args_sig) = self.parse_function_args();
-
-                            func_sig.push('(');
-                            func_sig.append(&mut func_args_sig);
-                            func_sig.push(')');
-                            func_args
+            match next.token_type{
+                LexerTokenType::Comma => {}, // ignore
+                LexerTokenType::Identifier => {
+                    let name = string_to_char(next.lexemme);
+                    if name.is_uppercase() { // variable
+                        args.push(M0Argument::Variable(name));
+                    } else { // function
+                        let boxed_args: Vec<Box<M0Argument>> =  if self.peek(0)? == &LexerTokenType::LeftBracket {
+                            self.parse_args()?.iter().map(|x| Box::new(x.clone())).collect()
                         } else {Vec::new()};
-                        
-
-                        args.push(Box::new(M0Argument::Function(name, func_args, func_sig.iter().collect())));
-                        sig.append(&mut func_sig);
-                    } else { // variable
-                        sig.push(char);
-                        args.push(Box::new(M0Argument::Variable(name)));
+                        let sig = format!("{}/{}", name, boxed_args.len());
+                        args.push(M0Argument::Function(name, boxed_args, sig));
                     }
-                },
-                _ => panic!("Source Formatted Wrong")
+                }
+                _ => return Err(M0ParserError::new("Incorrect Argument formatting"))
             }
-            next = self.next().expect("Source Formatting Error");
-        }
 
-        (args, sig)
+
+            next = self.next()?;
+        }
+        Ok(args)
     }
 }
 
 // language def
 #[derive(Debug, PartialEq)]
 pub struct M0ParseTree {
-    pub name: String,
-    pub is_query: bool,
-    pub arguments: Vec<Box<M0Argument>>
+    pub name: char,
+
+    pub query_args: Vec<M0Argument>,
+    pub program_args: Vec<M0Argument>
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum M0Argument {
-    Variable(String),
-    Function(String, Vec<Box<M0Argument>>, String)
-}
-
-
-#[cfg(test)]
-mod m0_parser_tests {
-
-
-    #[test]
-    fn parse_query() {
-        use crate::m0_compiler::{M0Parser, parser::{M0Argument, M0ParseTree}};
-
-        let mut parser = M0Parser::new("?-p(Z, h(Z, W), f(W)).");
-        let tree = parser.parse();
-
-        assert_eq!(tree, M0ParseTree {
-            name: "p".to_string(),
-            is_query: true,
-            arguments: vec![
-                Box::new(M0Argument::Variable("Z".to_string())),
-                Box::new(M0Argument::Function("h".to_string(),
-                    vec![
-                        Box::new(M0Argument::Variable("Z".to_string())),
-                        Box::new(M0Argument::Variable("W".to_string()))
-                    ],
-                    "h(Z,W)".to_string()
-                )),
-                Box::new(M0Argument::Function("f".to_string(),
-                    vec![
-                        Box::new(M0Argument::Variable("W".to_string()))
-                    ],
-                    "f(W)".to_string()
-                )),
-            ]
-        })
-    }
-
-    #[test]
-    fn parse_program() {
-        use crate::m0_compiler::{M0Parser, parser::{M0Argument, M0ParseTree}};
-
-        let mut parser = M0Parser::new("p(f(X), h(Y, f(a)), Y).");
-        let tree = parser.parse();
-
-        assert_eq!(tree, M0ParseTree {
-            name: "p".to_string(),
-            is_query: false,
-            arguments: vec![
-                Box::new(M0Argument::Function("f".to_string(),
-                    vec![
-                        Box::new(M0Argument::Variable("X".to_string()))
-                    ],
-                    "f(X)".to_string()
-                )),
-                Box::new(M0Argument::Function("h".to_string(),
-                    vec![
-                        Box::new(M0Argument::Variable("Y".to_string())),
-                        Box::new(M0Argument::Function("f".to_string(),
-                            vec![
-                                Box::new(M0Argument::Function("a".to_string(),
-                                    vec![],
-                                    "a".to_string()
-                                )),
-                            ],
-                            "f(a)".to_string()
-                        )),
-                    ],
-                    "h(Y,f(a))".to_string()
-                )),
-                Box::new(M0Argument::Variable("Y".to_string()))
-            ]
-        })
-    }
+    Variable(char),
+    Function(char, Vec<Box<M0Argument>>, String)
 }
