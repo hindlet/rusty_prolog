@@ -7,7 +7,7 @@ pub struct M0Parser {
     token_count: usize
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct M0ParserError(String);
 impl M0ParserError {
     fn new<T: ToString>(message: T) -> Self {
@@ -31,7 +31,7 @@ impl M0Parser {
         if self.token_count == 0 {
             return Err(M0ParserError::new("No tokens remaining"))
         }
-        println!("{}", self.peek(0).unwrap());
+        // println!("{}", self.peek(0).unwrap());
         self.token_count -= 1;
         Ok(self.tokens.pop().unwrap())
     }
@@ -54,7 +54,7 @@ impl M0Parser {
             string_to_char(name.lexemme)
         };
 
-        let query_args = self.parse_args()?;
+        let (query_args, _) = self.parse_args()?;
         if self.next()? != LexerTokenType::Dot {return Err(M0ParserError::new("Query definition must end with ."));}
 
         {
@@ -67,10 +67,12 @@ impl M0Parser {
             if name != program_name {return Err(M0ParserError::new(format!("Query and program identifiers must match, found {} and {}", name, program_name)));}
         }
 
-        let program_args = self.parse_args()?;
+        let (program_args, _) = self.parse_args()?;
 
         if self.next()? != LexerTokenType::Dot {return Err(M0ParserError::new("Program definition must end with ."));}
 
+
+        if query_args.len() != program_args.len() {return Err(M0ParserError::new("Query and Program must have same number of arguments"));}
         
         // return
         Ok(M0ParseTree {
@@ -80,8 +82,9 @@ impl M0Parser {
         })
     }
 
-    fn parse_args(&mut self) -> Result<Vec<M0Argument>, M0ParserError> {
+    fn parse_args(&mut self) -> Result<(Vec<M0Argument>, String), M0ParserError> {
         let mut args = Vec::new();
+        let mut string = Vec::new();
 
         if self.next()? != LexerTokenType::LeftBracket {return Err(M0ParserError::new("Arguments must start with ("));}
 
@@ -90,15 +93,19 @@ impl M0Parser {
             match next.token_type{
                 LexerTokenType::Comma => {}, // ignore
                 LexerTokenType::Identifier => {
+                    
                     let name = string_to_char(next.lexemme);
                     if name.is_uppercase() { // variable
+                        string.push(name.to_string());
                         args.push(M0Argument::Variable(name));
                     } else { // function
-                        let boxed_args: Vec<Box<M0Argument>> =  if self.peek(0)? == &LexerTokenType::LeftBracket {
-                            self.parse_args()?.iter().map(|x| Box::new(x.clone())).collect()
-                        } else {Vec::new()};
-                        let sig = format!("{}/{}", name, boxed_args.len());
-                        args.push(M0Argument::Function(name, boxed_args, sig));
+                        let (func_args, func_string): (Vec<M0Argument>, String) =  if self.peek(0)? == &LexerTokenType::LeftBracket {
+                            let (parse_args, contents) = self.parse_args()?;
+                            (parse_args, format!("{}({})", name, contents))
+                        } else {(Vec::new(), name.to_string())};
+                        let sig = format!("{}/{}", name, func_args.len());
+                        string.push(func_string.clone());
+                        args.push(M0Argument::Function(sig, Box::new(func_args), func_string));
                     }
                 }
                 _ => return Err(M0ParserError::new("Incorrect Argument formatting"))
@@ -107,7 +114,7 @@ impl M0Parser {
 
             next = self.next()?;
         }
-        Ok(args)
+        Ok((args, string.join(", ")))
     }
 }
 
@@ -123,5 +130,14 @@ pub struct M0ParseTree {
 #[derive(Debug, Clone, PartialEq)]
 pub enum M0Argument {
     Variable(char),
-    Function(char, Vec<Box<M0Argument>>, String)
+    Function(String, Box<Vec<M0Argument>>, String) // name, args, full symbol
+}
+
+impl M0Argument {
+    pub fn get_sym(&self) -> String {
+        match self {
+            M0Argument::Variable(name) => name.to_string(),
+            M0Argument::Function(_, _, symbol) => symbol.clone()
+        }
+    }
 }
