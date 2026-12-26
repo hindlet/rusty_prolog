@@ -86,7 +86,7 @@ impl Machine {
     /// 
     /// 
     /// ```
-    /// M1
+    /// M<Number>
     /// Registers <Register Count>
     /// Arguments <Argument Count>
     /// -----------------
@@ -102,8 +102,8 @@ impl Machine {
     fn load(&mut self, code: &str) {
         let mut lines: Vec<&str> = code.split("\n").collect();
 
-        if lines.remove(0) != "M1" {
-            panic!("Incorrect target machine in instructions")
+        if !lines.remove(0).starts_with("M") {
+            panic!("Incorrect file formatting")
         }
 
         let register_count: usize = {
@@ -659,7 +659,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
     /// for the term p(Z, h(Z, W), f(W)) —the one shown earlier as Figure 2.1, in fact.
     fn test_heap_rep() {
         let mut machine = Machine::new();
-        let program = "M1
+        let program = "M0
         Registers 20
         -----------------
         PutStruct h/2,x3
@@ -702,7 +702,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
     /// bindings from Ax and Ay corresponding to X=b and Y=g(b,a).
     fn test_unification() {
         let mut machine = Machine::new();
-        let init = "M1
+        let init = "M0
         Registers 20
         -----------------
         ";
@@ -762,7 +762,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
     /// W = f(a), X = f(a), Y = f(f(a)), Z = f(f(a)).
     fn test_program_unification() {
         let mut machine = Machine::new();
-        let program = "M1
+        let program = "M0
         Registers 20
         -----------------
         PutStruct h/2,x3
@@ -892,7 +892,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
 
 
     #[test]
-    fn test_m2_code_does_not_crash() {
+    fn test_m2_unification() {
         let mut machine = Machine::new();
         let program = "M1
         Registers 5
