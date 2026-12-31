@@ -31,7 +31,7 @@ impl Display for M0Instruction {
             M0Instruction::SetVariable(reg) => {f.write_str(&format!("SetVar x{} ", reg))},
             M0Instruction::SetValue(reg) => {f.write_str(&format!("SetVal x{} ", reg))},
 
-            M0Instruction::ReadBreak => f.write_str("-----------------")
+            M0Instruction::ReadBreak => f.write_str("%-----------------%")
         }
     }
 }
@@ -110,21 +110,21 @@ mod tests {
 
         let ideal_program = "M0
         Registers 6
-        -----------------
-        PutStruct h/2,x3 -- h(
-        SetVar x2 -- Z
-        SetVar x5 -- W
+        %-----------------%
+        PutStruct h/2,x3 % h(
+        SetVar x2 % Z
+        SetVar x5 % W
         PutStruct f/1,x4
-        SetVal x5 -- Ref W
-        PutStruct p/3,x1 -- p(
-        SetVal x2 -- Ref Z
-        SetVal x3 -- Ref h(Z, W)
-        SetVal x4 -- Ref f(W)
+        SetVal x5 % Ref W
+        PutStruct p/3,x1 % p(
+        SetVal x2 % Ref Z
+        SetVal x3 % Ref h(Z, W)
+        SetVal x4 % Ref f(W)
         
-        GetStruct p/3,x1 -- p(
-        UnifyVar x2 -- unify(Z, f(X))
-        UnifyVar x3 -- unify(h(Z, W), h(Y, f(a)))
-        UnifyVar x4 -- unify(f(W), Y)
+        GetStruct p/3,x1 % p(
+        UnifyVar x2 % unify(Z, f(X))
+        UnifyVar x3 % unify(h(Z, W), h(Y, f(a)))
+        UnifyVar x4 % unify(f(W), Y)
         GetStruct f/1,x2
         UnifyVar x5
         GetStruct h/2,x3

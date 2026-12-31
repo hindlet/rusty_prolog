@@ -62,10 +62,10 @@ impl MachineInstruction {
                 continue;
             }
 
-            if instruction_line.starts_with('-') { // whole line comment
+            if instruction_line.starts_with('%') { // whole line comment
                 continue;
             }
-            let instruction_line_removed_comments: Vec<&str> = instruction_line.split("-").collect();
+            let instruction_line_removed_comments: Vec<&str> = instruction_line.split("%").collect();
 
             let instruction = {
                 let parts: Vec<&str> = instruction_line_removed_comments[0].split(":").collect();

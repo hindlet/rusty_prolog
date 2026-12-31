@@ -12,12 +12,10 @@ use crate::m0_compiler::parser::{M0Argument, M0ParseTree};
 pub struct M0Compiler {
     unifying: bool,
 
-
     instructions: Vec<M0Instruction>,
     pub output_program_string: String,
 
     parse_tree: Option<M0ParseTree>,
-    
 }
 
 
@@ -45,14 +43,14 @@ impl M0Compiler {
 
         // add the query
         let mut query_symbol_table = SymbolTable::new();
-        self.add_arguments(&tree.query_args, &name_symbol, &name_symbol, &mut query_symbol_table, false);
+        self.add_arguments(&tree.query_args, &name_symbol, &name_symbol, &mut query_symbol_table);
 
         self.instructions.push(M0Instruction::ReadBreak);
         self.unifying = true;
 
         // add the program
         let mut program_symbol_table = SymbolTable::new();
-        self.add_arguments(&tree.program_args, &name_symbol, &name_symbol, &mut program_symbol_table, true);
+        self.add_arguments(&tree.program_args, &name_symbol, &name_symbol, &mut program_symbol_table);
 
         // convert ot string
         let mut lines = vec!["M0".to_string(), format!("Registers {}", query_symbol_table.current_register.max(program_symbol_table.current_register) - 2)];
@@ -71,7 +69,7 @@ impl M0Compiler {
     }
 
 
-    fn add_arguments(&mut self, arguments: &Vec<M0Argument>, name: &str, symbol: &str, symbol_table: &mut SymbolTable, unify: bool) {
+    fn add_arguments(&mut self, arguments: &Vec<M0Argument>, name: &str, symbol: &str, symbol_table: &mut SymbolTable) {
 
         // reserve registers
         let func_reg = symbol_table.get_symbol_register_index(symbol).0;
@@ -79,7 +77,7 @@ impl M0Compiler {
             symbol_table.add_symbol(&arg.get_sym());
         }
 
-        if unify {
+        if self.unifying {
             self.instructions.push(M0Instruction::GetStructure(name.to_string(), func_reg));
             for arg in arguments {
                 self.add_instruction(symbol_table.get_symbol_register_index(&arg.get_sym()));
@@ -89,13 +87,13 @@ impl M0Compiler {
         for arg in arguments {
             match arg {
                 M0Argument::Function(name, args, sym) => {
-                    self.add_arguments(args, name, sym, symbol_table, unify);
+                    self.add_arguments(args, name, sym, symbol_table);
                 },
                 _ => {}
             }
         }
         
-        if !unify {
+        if !self.unifying {
             self.instructions.push(M0Instruction::PutStructure(name.to_string(), func_reg));
             for arg in arguments {
                 self.add_instruction(symbol_table.get_symbol_register_index(&arg.get_sym()));
@@ -114,9 +112,10 @@ impl M0Compiler {
     // }
 }
 
+
 struct SymbolTable {
     contents: HashMap<String, (usize, bool)>,
-    current_register: usize
+    pub current_register: usize
 }
 
 impl SymbolTable {

@@ -1,93 +1,67 @@
-use std::{print, println};
-
-use crate::{front_end::lexer::Lexer, m0_compiler::M0Parser};
-
 mod front_end;
+use std::{fs, path::Path};
+
+use clap::Parser;
 mod m0_compiler;
 mod m1_compiler;
+
 
 fn string_to_char(x: String) -> char {
     x.chars().next().expect("string is empty")
 }
 
-fn main() {
-    // print_lexing("a = b + 1");
-    // println!("\n-----------------");
+/// runs on a program string to remove comments and empty lines, used for tests
+fn sanitise_program_string(x: &str) -> String {
+    let no_tabs_line = x.replace("\t", "").replace("    ", "");
+    let lines: Vec<&str> = no_tabs_line.split("\n").collect();
+    let mut new_lines = Vec::new();
 
-    // let src = "
-    //     allLess(_, []).
-    //     allLess(V1, [V2 | Rest]) :-
-    //         V2 < V1,
-    //         allLess(V1, Rest).
-    // ";
-
-    // print_lexing(src);
-
-    // print_test_parsing();
-
-   
-
-    // test_m0_compilation();
-
-
-    let src = "?-p(Z, h(Z, W), f(W))."; // query
-    let mut lexer = Lexer::new(&src);
-    let tokens = lexer.lex_all(true, false);
-    // for token in tokens {
-    //     print!("{} ", token)
-    // }
-
-    let src = "?-p(Z, h(Z, W), f(W)).";
-    let mut parser = M0Parser::new(src);
-    let parse_tree = parser.parse();
-    println!("{:?}", parse_tree);
-}
-
-
-fn print_lexing(src: &str) {
-    let mut lexer = Lexer::new(src);
-
-
-    for token in lexer.lex_all(true, false) {
-        if token.is_linebreak() {
-            println!("");
-            continue;
-        }
-        if !token.is_end_of_file() {print!("{}", token)}
+    for line in lines {
+        let split_line: Vec<&str> = line.split("%").collect();
+        if split_line[0].is_empty() {continue;}
+        new_lines.push(split_line[0].trim().to_string());
     }
-    // let mut next= lexer.lex();
 
-    // while next.is_ok() {
-    //     let u_next = next.unwrap();
-    //     next = lexer.lex();
-    //     if u_next.is_end_of_file() {
-    //         break;
-    //     }
-    //     if u_next == LexerTokenType::Linebreak {
-    //         println!("");
-    //     }
-    //     if u_next.is_blank() {
-    //         continue;
-    //     }
-    //     print!("{}", u_next);
-    // }
-
+    new_lines.join("\n")
 }
 
-fn print_test_parsing() {
-    use front_end::test_parser::*;
-    let test_node = TestParserList {
-        lhs: Some((Box::new(TestParserList {
-            lhs: Some((Box::new(TestParserList {
-                lhs: None,
-                rhs: TestParserDigit { int: 9 }
-            }), TestParserPlusMinus::Minus)),
-            rhs: TestParserDigit{int: 5}
-        }), TestParserPlusMinus::Plus)),
-        rhs: TestParserDigit{int: 2}
-    };
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct CompilerArgs {
+    /// Path to the prolog file to compile
+    source_path: String,
 
-    print_test_parser_list(test_node);
+    /// Index of the machine you want to compile to: M0, M1, M2, M3, or Prolog
+    #[arg(short, long, default_value_t = "M0".to_string())]
+    machine: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct CompilerError(String);
+impl CompilerError {
+    pub fn new<T: ToString>(message: T) -> Self {
+        CompilerError(message.to_string())
+    }
+}
 
 
+fn main() -> Result<(), CompilerError> {
+    let args = CompilerArgs::parse();
+
+    let path = Path::new(&args.source_path);
+
+    if let Some(ext) = path.extension() {
+        if ext != "pro" {
+            return Err(CompilerError::new(format!("Incorrect file extension: should be .pro, found {:?}", ext)));
+        }
+    } else {return Err(CompilerError::new("Missing file extension"));}
+
+    if !path.exists() {
+        return Err(CompilerError::new("Source file does not exist"));
+    }
+
+    let src = fs::read_to_string(args.source_path).unwrap();
+
+
+    Ok(())
 }

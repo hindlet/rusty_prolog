@@ -10,7 +10,7 @@ pub struct M0Parser {
 #[derive(Debug, PartialEq)]
 pub struct M0ParserError(String);
 impl M0ParserError {
-    fn new<T: ToString>(message: T) -> Self {
+    pub fn new<T: ToString>(message: T) -> Self {
         M0ParserError(message.to_string())
     }
 }

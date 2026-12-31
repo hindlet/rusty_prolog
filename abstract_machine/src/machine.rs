@@ -89,7 +89,7 @@ impl Machine {
     /// M<Number>
     /// Registers <Register Count>
     /// Arguments <Argument Count>
-    /// -----------------
+    /// %%%%%%%%-
     /// <Code>
     /// ```
     pub fn run_file(&mut self, path: String) {
@@ -661,7 +661,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine = Machine::new();
         let program = "M0
         Registers 20
-        -----------------
+        %%%%%%%%
         PutStruct h/2,x3
         SetVar x2
         SetVar x5
@@ -704,7 +704,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine = Machine::new();
         let init = "M0
         Registers 20
-        -----------------
+        %%%%%%%%
         ";
         machine.load(&init.replace("    ", ""));
 
@@ -764,7 +764,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine = Machine::new();
         let program = "M0
         Registers 20
-        -----------------
+        %%%%%%%%
         PutStruct h/2,x3
         SetVar x2
         SetVar x5
@@ -807,7 +807,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine_one = Machine::new();
         let l0_query = "M1
         Registers 5
-        -----------------
+        %%%%%%%%
         PutStruct h/2,x3
         SetVar x2
         SetVar x5
@@ -825,7 +825,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         // we must define p/3
         let l1_query = "M1
         Registers 5
-        -----------------
+        %%%%%%%%-
         PutVar x4,a1
         PutStruct h/2,a2
         SetVal x4
@@ -846,7 +846,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine = Machine::new();
         let init = "M1
         Registers 8
-        -----------------
+        %%%%%%%%
         PutVar x4,a1
         PutStruct h/2,a2
         SetVal x4
@@ -896,12 +896,12 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine = Machine::new();
         let program = "M1
         Registers 5
-        -----
+        %%%%%%%%
         p/2 : Allocate 2
-        GetVar x3,a1 -- (X
-        GetVar y1,a2 -- Y) :-
-        PutVal x3,a1 -- q(X
-        PutVar y2,a2 -- Z),
+        GetVar x3,a1 % (X
+        GetVar y1,a2 % Y) :-
+        PutVal x3,a1 % q(X
+        PutVar y2,a2 % Z),
         Call q/2
         PutVal y2,a1
         PutVal y1,a2
@@ -916,9 +916,9 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         GetStruct c/0,a2
         Proceed
         
-        main : PutVar x4,a1 -- ?-p(U
-        PutVar x5,a2 -- V
-        Call p/2 -- ).
+        main : PutVar x4,a1 % ?-p(U
+        PutVar x5,a2 % V
+        Call p/2 % ).
         ";
         machine.load(&program.replace("    ", ""));
         assert_eq!(machine.run_main(), Ok(()));
@@ -943,7 +943,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         // ?-p(Z, h(Z, W), f(W))
         let query = "M1
         Registers 5
-        -----------------
+        %%%%%%%%-
         PutStruct h/2,x3
         SetVar x2
         SetVar x5
@@ -991,7 +991,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         // p(Z, h(Z, W), f(W))
         let program = "M1
         Registers 5
-        -----------------
+        %%%%%%%%-
         PutStruct h/2,a1
         SetVar a2
         SetVar x5
@@ -1022,7 +1022,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
         let mut machine = Machine::new();
         let query = "M1
         Registers 5
-        -----------------
+        %%%%%%%%-
         PutVar x4,a1
         PutStruct h/2,a2
         SetVal x4
