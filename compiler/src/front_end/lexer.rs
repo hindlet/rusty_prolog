@@ -138,7 +138,7 @@ impl<'source> Lexer<'source> {
                     self.next();
                     return Ok(create_lexer_token!(FunctionStart, ":-"))
                 }
-                 Ok(create_lexer_token!(Colon, next_char))
+                Ok(create_lexer_token!(Colon, next_char))
             },
             ',' => Ok(create_lexer_token!(Comma, next_char)),
             ';' => Ok(create_lexer_token!(Semicolon, next_char)),
@@ -149,7 +149,13 @@ impl<'source> Lexer<'source> {
             '.' => Ok(create_lexer_token!(Dot, next_char)),
             '|' => Ok(create_lexer_token!(Line, next_char)),
             '_' => Ok(create_lexer_token!(Underscore, next_char)),
-            '?' => Ok(create_lexer_token!(QuestionMark, next_char)),
+            '?' => {
+                if self.peek().is_some() && self.peek().unwrap().1 == '-'{
+                    self.next();
+                    return Ok(create_lexer_token!(QueryStart, "?-"))
+                }
+                Ok(create_lexer_token!(QuestionMark, next_char))
+            },
 
             // relops
             '=' => Ok(create_lexer_token!(Eq, next_char)),

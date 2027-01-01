@@ -38,6 +38,7 @@ impl LexerToken {
             LexerTokenType::WhiteSpace => "<WhtSpc>".to_string(),
             LexerTokenType::EndOfFile => "<EOF>".to_string(),
             LexerTokenType::FunctionStart => "<FuncStart>".to_string(),
+            LexerTokenType::QueryStart => "<QueryStart>".to_string(),
             LexerTokenType::Eq | LexerTokenType::Leq | LexerTokenType::Lt | LexerTokenType::Geq | LexerTokenType::Gt => format!("<RELOP, {}>", self.lexemme),
             _ => format!("<{}>", self.lexemme)
         }
@@ -101,6 +102,7 @@ pub enum LexerTokenType {
 
     // keywords
     FunctionStart, // :-
+    QueryStart, // ?-
 
 
     // extras

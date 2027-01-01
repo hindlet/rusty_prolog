@@ -55,8 +55,7 @@ impl M1Parser {
         if self.next()? != LexerTokenType::Dot {return Err(M1ParserError::new("Fact definition must end with ."));}
 
 
-        if self.next()? != LexerTokenType::QuestionMark {return Err(M1ParserError::new("Query must start with ?-"));}
-        if self.next()? != LexerTokenType::Minus {return Err(M1ParserError::new("Query must start with ?-"));}
+        if self.next()? != LexerTokenType::QueryStart {return Err(M1ParserError::new("Query must start with ?-"));}
         let name = {
             let name = self.next()?;
             if name != LexerTokenType::Identifier {return Err(M1ParserError::new("Missing query identifier"));}

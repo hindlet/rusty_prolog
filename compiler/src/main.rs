@@ -4,6 +4,7 @@ use std::{fs, path::Path};
 use clap::Parser;
 mod m0_compiler;
 mod m1_compiler;
+mod m2_compiler;
 
 
 fn string_to_char(x: String) -> char {

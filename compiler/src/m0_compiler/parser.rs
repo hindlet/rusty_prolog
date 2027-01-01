@@ -46,8 +46,7 @@ impl M0Parser {
     }
 
     pub fn parse(&mut self) -> Result<M0ParseTree, M0ParserError> {
-        if self.next()? != LexerTokenType::QuestionMark {return Err(M0ParserError::new("Code must start with ?-"));}
-        if self.next()? != LexerTokenType::Minus {return Err(M0ParserError::new("Code must start with ?-"));}
+        if self.next()? != LexerTokenType::QueryStart {return Err(M0ParserError::new("Code must start with ?-"));}
         let name = {
             let name = self.next()?;
             if name != LexerTokenType::Identifier {return Err(M0ParserError::new("Missing query identifier"));}

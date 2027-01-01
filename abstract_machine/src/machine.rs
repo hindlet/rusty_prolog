@@ -88,8 +88,7 @@ impl Machine {
     /// ```
     /// M<Number>
     /// Registers <Register Count>
-    /// Arguments <Argument Count>
-    /// %%%%%%%%-
+    /// %%%%%%%%
     /// <Code>
     /// ```
     pub fn run_file(&mut self, path: String) {
@@ -498,7 +497,7 @@ impl Machine {
                 let c1 = self.store(d1)?;
                 let c2 = self.store(d2)?;
 
-                println!("{:?}, {:?}", c1.to_string(&self.sigs), c2.to_string(&self.sigs));
+                // println!("{:?}, {:?}", c1.to_string(&self.sigs), c2.to_string(&self.sigs));
 
                 if c1.is_ref() || c2.is_ref() { // bind if either are a reference cell
                     self.bind(d1, d2)?;
@@ -513,7 +512,7 @@ impl Machine {
                     let f1 = self.store(v1)?.sig();
                     let f2 = self.store(v2)?.sig();
 
-                    println!("{:?}, {:?}", f1, f2);
+                    // println!("{:?}, {:?}", f1, f2);
                     if f1 == f2 {
                         for i in 1..=f1.arg_count {
                             pdl.push(v1 + i);
@@ -894,7 +893,7 @@ use crate::{address, heap::Heap, address::{Address, AddressType}, cell::Cell, fu
     #[test]
     fn test_m2_unification() {
         let mut machine = Machine::new();
-        let program = "M1
+        let program = "M2
         Registers 5
         %%%%%%%%
         p/2 : Allocate 2
